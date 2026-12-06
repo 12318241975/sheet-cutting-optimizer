@@ -91,3 +91,9 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Validator** computes usable area and rotation rules itself (not from the solver under test), requires a cut tree when partial cuts are off, fails when an unplaced piece fits an unused in-stock sheet, and checks unique sheet ids. Tests of hand-built partial layouts opt out explicitly.
 - **Invalid lines** show as a red line number in the gutter (reason in its tooltip) plus a red "Line N: reason" list under the box. A textarea can't colour single lines; this is how "inline in red" is met.
 - **Deferred:** trim cuts and "resulting pieces" for strip/column cuts in the cut list (M5 export); pieces < 1 kerf from an edge flagged non-guillotine (M4 snapping removes such gaps); disjoint leftovers for scoring (M3).
+
+## Wave 2 setup
+
+- **jsPDF + svg2pdf.js added, loaded on demand** (user's choice, 2026-12-05). jsPDF is ~350 kB minified, over the brief's 200 kB "ask first" line. Both are imported dynamically inside the export functions only, so they stay out of the main bundle. Their npm install scripts were left blocked (not needed).
+- **Wave 2 runs in parallel** (scoring/portfolio/worker, editor, export, MaxRects/Skyline). Milestones are still integrated, checked and committed in order: M3, then M4, then M5.
+- **Improvement pass after first results.** The portfolio posts its options first (M3 target: 50 pieces in < 1 s); the 2 s randomized improvement pass runs afterwards and may update the options.

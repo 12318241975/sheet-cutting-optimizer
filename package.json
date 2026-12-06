@@ -15,8 +15,10 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "svg2pdf.js": "^2.9.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
