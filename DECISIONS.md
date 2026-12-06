@@ -18,3 +18,13 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Lint boundary.** ESLint forbids `src/solver`, `src/cutTree`, `src/parser` from importing React, `.tsx` files or `src/ui`.
 - **CI** runs lint, Prettier check, tests and build on every push; the deploy job runs only on `main`. Node 22 in CI.
 - **PWA icons** are generated PNGs (192/512) of a cut sheet; no image dependency added.
+
+## Shared solver foundation (before wave 1)
+
+- **Multi-sheet driver** (`src/solver/common.ts` `packSheets`). Packers implement only "fill one sheet". The driver tries stock lines in Sheet priority order (skipping exhausted ones) and uses the first one that takes at least one piece. Pieces that fit nowhere go to Unplaced.
+- **Last-sheet downsizing.** After packing, the last sheet is swapped for the smallest in-stock line that holds all its pieces. Skipped when priority is "the order listed".
+- **Cut tree root = usable area** (sheet minus edge trim). The trim border is not counted as a cut.
+- **Kerf at panel ends.** When less than one kerf of material remains after a cut, the far side is a zero-size leaf; the cut still counts.
+- **Sort tie-breaks.** Ties fall back to input order, then instance number, so instances of one piece stay together.
+- **Validator** (`tests/validator.ts`) also checks inventory limits, rotation permission, integer coordinates, and that the cut tree partitions the usable area with leaves matching placements.
+- **Random jobs** use seeds 1000–1019 (mulberry32): 2–8 sizes, kerf 0–4.5 mm, trim 0–10 mm, mixed stock, some pieces non-rotatable, some oversize pieces.
