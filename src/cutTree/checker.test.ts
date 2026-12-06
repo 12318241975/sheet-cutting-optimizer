@@ -70,7 +70,10 @@ function rebuildAndValidate(layout: Layout, job: Job) {
     expect(tree, `${job.name} ${sheet.id}`).not.toBeNull()
     sheet.cutTree = tree
   }
-  expect(validateLayout(layout, job.pieces, job.stock, job.settings), job.name).toEqual([])
+  expect(
+    validateLayout(layout, job.pieces, job.stock, job.settings, { checkUnplaced: false }),
+    job.name,
+  ).toEqual([])
 }
 
 describe('buildCutTree', () => {

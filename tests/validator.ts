@@ -6,16 +6,30 @@
  * (edge trim), kerf gap between every pair of pieces (no overlaps), each
  * piece instance exactly once (placed or unplaced), and — when present — the
  * cut tree partitions the usable area and its leaves match the placements.
+ * With partial cuts off, every sheet must have a cut tree. No unplaced piece
+ * may fit an empty sheet of a stock line that still has quantity left.
+ *
+ * Usable area and rotation rules are computed here independently of the
+ * solver code under test.
  */
-import { canRotate, usableArea } from '../src/solver/common'
 import type { CutNode, Layout, Piece, Placement, Rect, Settings, SheetStock } from '../src/types'
+
+const canRotate = (p: Piece, s: Settings) => p.canRotate ?? s.allowRotation
+
+function usableArea(s: SheetStock, settings: Settings): Rect {
+  const t = settings.edgeTrim
+  return { x: t, y: t, w: Math.max(0, s.w - 2 * t), h: Math.max(0, s.h - 2 * t) }
+}
 
 export function validateLayout(
   layout: Layout,
   pieces: Piece[],
   stock: SheetStock[],
   settings: Settings,
+  /** Opt-outs for tests that build deliberately partial layouts by hand. */
+  opts: { requireTree?: boolean; checkUnplaced?: boolean } = {},
 ): string[] {
+  const { requireTree = true, checkUnplaced = true } = opts
   const errors: string[] = []
   const pieceById = new Map(pieces.map((p) => [p.id, p]))
   const stockById = new Map(stock.map((s) => [s.id, s]))
@@ -23,7 +37,12 @@ export function validateLayout(
   const count = (uid: string) => seen.set(uid, (seen.get(uid) ?? 0) + 1)
   const usedStock = new Map<string, number>()
 
+  const sheetIds = new Set(layout.sheets.map((s) => s.id))
+  if (sheetIds.size !== layout.sheets.length) errors.push('sheet ids are not unique')
+
   for (const sheet of layout.sheets) {
+    if (requireTree && settings.partialCuts === 'off' && sheet.placements.length > 0 && !sheet.cutTree)
+      errors.push(`${sheet.id}: no cut tree although partial cuts are off`)
     const s = stockById.get(sheet.stockId)
     if (!s) {
       errors.push(`${sheet.id}: unknown stock ${sheet.stockId}`)
@@ -67,7 +86,21 @@ export function validateLayout(
     if (q !== null && q !== undefined && used > q) errors.push(`stock ${id}: used ${used} > ${q} available`)
   }
 
-  for (const u of layout.unplaced) count(u.uid)
+  for (const u of layout.unplaced) {
+    count(u.uid)
+    const piece = pieceById.get(u.pieceId)
+    if (!piece || !checkUnplaced) continue
+    for (const st of stock) {
+      const left = st.quantity === null ? Infinity : st.quantity - (usedStock.get(st.id) ?? 0)
+      const a = usableArea(st, settings)
+      const fits =
+        (piece.w <= a.w && piece.h <= a.h) || (canRotate(piece, settings) && piece.h <= a.w && piece.w <= a.h)
+      if (left > 0 && fits) {
+        errors.push(`${u.uid}: unplaced but fits an unused ${st.id} sheet`)
+        break
+      }
+    }
+  }
   for (const piece of pieces) {
     for (let n = 0; n < piece.quantity; n++) {
       const uid = `${piece.id}#${n}`

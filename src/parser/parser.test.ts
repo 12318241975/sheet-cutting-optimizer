@@ -149,8 +149,8 @@ describe('parsePieces: errors', () => {
     expect(firstError('600x0x3')).toBe('width must be a positive number')
   })
 
-  it('rejects sizes that round to 0', () => {
-    expect(firstError('0.01x400')).toMatch(/length must be at least 0.1 mm/)
+  it('rejects sizes under 1 mm', () => {
+    expect(firstError('0.01x400')).toMatch(/length must be at least 1 mm/)
   })
 
   it('rejects absurd sizes over 10 m', () => {
@@ -299,5 +299,24 @@ describe('pieceKey and applyRotationOverrides', () => {
     expect(out[0].canRotate).toBe(false)
     expect(out[1].canRotate).toBeUndefined()
     expect(pieces[0].canRotate).toBeUndefined() // input not mutated
+  })
+})
+
+describe('review fixes', () => {
+  it('reads a size cell followed by a quantity column', () => {
+    const r = parsePieces('600x400\t4\tside panel')
+    expect(r.errors).toEqual([])
+    expect(r.pieces[0]).toMatchObject({ w: 6000, h: 4000, quantity: 4, label: 'side panel' })
+    expect(parseStock('1220x2440\t*').stock[0].quantity).toBeNull()
+  })
+
+  it('does not drop a lone word on the first line', () => {
+    const r = parsePieces('side panel\n600x400x2')
+    expect(r.errors).toHaveLength(1)
+    expect(parsePieces('Length\tWidth\tQty\n600\t400\t2').errors).toEqual([])
+  })
+
+  it('rejects sides under 1 mm', () => {
+    expect(parsePieces('0.5x100').errors[0].error).toMatch(/at least 1 mm/)
   })
 })

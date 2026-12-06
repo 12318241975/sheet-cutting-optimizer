@@ -23,3 +23,20 @@ describe('multi-sheet driver', () => {
     expect(layout.sheets[0].stockId).toBe('s2')
   })
 })
+
+describe('review: last-sheet swap frees a sheet', () => {
+  it('re-fills pieces onto the freed sheet', () => {
+    const ps = [piece('p1', 400, 400, 1), piece('p2', 900, 900, 1)]
+    const st = [sheet('big', 1000, 1000, 1), sheet('small', 500, 500, null)]
+    for (const packer of [stripPacker, guillotinePacker]) {
+      const settings = {
+        ...benchmark.settings,
+        sort: 'input' as const,
+        sheetPriority: 'largest-first' as const,
+      }
+      const layout = packer.pack(ps, st, settings)
+      expect(validateLayout(layout, ps, st, settings), packer.id).toEqual([])
+      expect(layout.unplaced).toEqual([])
+    }
+  })
+})

@@ -131,7 +131,7 @@ describe('withBlockGrouping', () => {
     const pieces = [piece('p1', 100, 100, 6), piece('p2', 300, 200, 2)]
     const stock = [sheet('s1', 2000, 1000, null)]
     const layout = packSheets('strip', pieces, stock, base, withBlockGrouping(row))
-    expect(validateLayout(layout, pieces, stock, base)).toEqual([])
+    expect(validateLayout(layout, pieces, stock, base, { requireTree: false })).toEqual([])
     expect(layout.sheets.every((s) => s.cutTree === null)).toBe(true)
     expect(layout.unplaced).toEqual([])
   })

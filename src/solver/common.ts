@@ -188,45 +188,48 @@ export function packSheets(
   const bySizeAsc = [...stock].sort((a, b) => a.w * a.h - b.w * b.h)
   const largestUsable = Math.max(0, ...stock.map((s) => usableArea(s, settings)).map((r) => r.w * r.h))
 
-  while (remaining.length > 0) {
-    let used: { s: SheetStock; result: SheetFill } | null = null
-    // Finishing check: if everything left fits on one sheet, use the smallest
-    // in-stock line that holds it all (unless priority is 'listed').
-    const remainingArea = remaining.reduce((a, i) => a + i.w * i.h, 0)
-    if (settings.sheetPriority !== 'listed' && remainingArea <= largestUsable) {
-      for (const s of bySizeAsc) {
-        const r = usableArea(s, settings)
-        if (!inStock(s) || r.w * r.h < remainingArea) continue
+  const fillRemaining = () => {
+    while (remaining.length > 0) {
+      let used: { s: SheetStock; result: SheetFill } | null = null
+      // Finishing check: if everything left fits on one sheet, use the smallest
+      // in-stock line that holds it all (unless priority is 'listed').
+      const remainingArea = remaining.reduce((a, i) => a + i.w * i.h, 0)
+      if (settings.sheetPriority !== 'listed' && remainingArea <= largestUsable) {
+        for (const s of bySizeAsc) {
+          const r = usableArea(s, settings)
+          if (!inStock(s) || r.w * r.h < remainingArea) continue
+          const result = fillOn(s, remaining)
+          if (result.placements.length === remaining.length) {
+            used = { s, result }
+            break
+          }
+        }
+      }
+      for (const s of used ? [] : ordered) {
+        if (!inStock(s)) continue
         const result = fillOn(s, remaining)
-        if (result.placements.length === remaining.length) {
+        if (result.placements.length > 0) {
           used = { s, result }
           break
         }
       }
+      if (!used) break
+      const q = left.get(used.s.id)
+      if (q !== null && q !== undefined) left.set(used.s.id, q - 1)
+      const placedIds = new Set(used.result.placements.map((p) => p.uid))
+      remaining = remaining.filter((i) => !placedIds.has(i.uid))
+      sheets.push({
+        id: `sheet-${sheets.length + 1}`,
+        stockId: used.s.id,
+        w: used.s.w,
+        h: used.s.h,
+        placements: used.result.placements,
+        cutTree: used.result.cutTree,
+      })
     }
-    for (const s of used ? [] : ordered) {
-      const q = left.get(s.id)
-      if (q !== null && q !== undefined && q <= 0) continue
-      const result = fillOn(s, remaining)
-      if (result.placements.length > 0) {
-        used = { s, result }
-        break
-      }
-    }
-    if (!used) break
-    const q = left.get(used.s.id)
-    if (q !== null && q !== undefined) left.set(used.s.id, q - 1)
-    const placedIds = new Set(used.result.placements.map((p) => p.uid))
-    remaining = remaining.filter((i) => !placedIds.has(i.uid))
-    sheets.push({
-      id: `sheet-${sheets.length + 1}`,
-      stockId: used.s.id,
-      w: used.s.w,
-      h: used.s.h,
-      placements: used.result.placements,
-      cutTree: used.result.cutTree,
-    })
   }
+
+  fillRemaining()
 
   // Swap the last sheet for the smallest stock line that holds all its pieces.
   if (settings.sheetPriority !== 'listed' && sheets.length > 0) {
@@ -239,10 +242,7 @@ export function packSheets(
     )
     const smaller = [...stock]
       .filter((s) => s.w * s.h < lastStock.w * lastStock.h)
-      .filter((s) => {
-        const q = left.get(s.id)
-        return q === null || q === undefined || q > 0
-      })
+      .filter(inStock)
       .sort((a, b) => a.w * a.h - b.w * b.h)
     for (const s of smaller) {
       const result = fillOn(s, lastItems)
@@ -250,6 +250,10 @@ export function packSheets(
         const q = left.get(s.id)
         if (q !== null && q !== undefined) left.set(s.id, q - 1)
         sheets[sheets.length - 1] = { ...last, stockId: s.id, w: s.w, h: s.h, ...result }
+        // The freed sheet goes back into stock; pieces that had no room may fit it.
+        const freed = left.get(lastStock.id)
+        if (freed !== null && freed !== undefined) left.set(lastStock.id, freed + 1)
+        if (remaining.length > 0) fillRemaining()
         break
       }
     }

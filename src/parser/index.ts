@@ -38,6 +38,8 @@ export interface StockParse {
 
 /** Largest accepted length or width, mm (10 m). */
 export const MAX_SIZE_MM = 10000
+/** Smallest piece or sheet side. Keeps absurd inputs (0.1 mm × 10 000) from overwhelming the solver. */
+export const MIN_SIZE_MM = 1
 /** Largest accepted quantity on one line. */
 export const MAX_QUANTITY = 10000
 
@@ -85,6 +87,13 @@ function splitColumns(cols: string[]): Split {
   const trimmed = cols.map((c) => c.trim())
   while (trimmed.length > 0 && trimmed[trimmed.length - 1] === '') trimmed.pop()
   if (trimmed.length > 0 && SEPARATOR.test(trimmed[0])) {
+    // "600x400 <tab> 4 <tab> label": a size cell without quantity, then a
+    // whole-number quantity column.
+    const sizeOnly = trimmed[0].replace(/\s+/g, '').split(/[xX×*]/).length === 2
+    if (sizeOnly && trimmed.length > 1 && /^(\d+|\*)$/.test(trimmed[1].replace(/\s+/g, ''))) {
+      const label = trimmed.slice(2).filter(Boolean).join(', ')
+      return splitDims(`${trimmed[0]}x${trimmed[1]}`, label || undefined)
+    }
     const label = trimmed.slice(1).filter(Boolean).join(', ')
     return splitDims(trimmed[0], label || undefined)
   }
@@ -119,8 +128,8 @@ function parseSize(token: string, name: string): number | string {
   const mm = Number(token)
   if (!(mm > 0)) return `${name} must be a positive number`
   if (mm > MAX_SIZE_MM) return `${name} ${token} mm is too large (max ${MAX_SIZE_MM} mm = 10 m)`
+  if (mm < MIN_SIZE_MM) return `${name} must be at least ${MIN_SIZE_MM} mm`
   const len = mmToLen(mm)
-  if (len <= 0) return `${name} must be at least 0.1 mm`
   return len
 }
 
@@ -176,8 +185,9 @@ function parseList<T>(
     const isFirst = !seenContent
     seenContent = true
     // A pasted spreadsheet header ("Length  Width  Qty") is ignored, but only
-    // as the first non-blank line and only if it holds no digits at all.
-    if (isFirst && !/\d/.test(trimmed) && /\p{L}/u.test(trimmed)) {
+    // as the first non-blank line, only if it holds no digits at all, and only
+    // if it has columns (tab or comma) — a lone word is an error, not dropped.
+    if (isFirst && !/\d/.test(trimmed) && /\p{L}/u.test(trimmed) && /[\t,]/.test(trimmed)) {
       lines.push({ line, text: raw, note: 'ignored (looks like a header row)' })
       return
     }

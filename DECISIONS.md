@@ -81,3 +81,13 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Stale result.** Editing inputs keeps the last result on screen with a "Solve again" note instead of clearing it.
 - **Shortcut.** Ctrl/Cmd+Enter solves. `#autosolve` in the URL solves on load (used for headless screenshots).
 - **Browser checks** use headless Edge screenshots, because Claude in Chrome can't drive Opera (the user's browser).
+
+## Wave 1 review fixes
+
+- **Last-sheet swap** now returns the freed sheet to stock and re-runs the fill for any pieces still unplaced (before, a piece could sit in Unplaced while the freed big sheet went unused).
+- **Spreadsheet `600x400<TAB>4<TAB>label`** reads the second column as the quantity.
+- **Header rows** are skipped only when the first line also has columns (tab or comma); a lone word like `side panel` is an error, not silently dropped.
+- **Minimum side 1 mm** (was 0.1 mm). Absurd inputs like `0.1x0.1x10000` overflowed the recursive tree builders.
+- **Validator** computes usable area and rotation rules itself (not from the solver under test), requires a cut tree when partial cuts are off, fails when an unplaced piece fits an unused in-stock sheet, and checks unique sheet ids. Tests of hand-built partial layouts opt out explicitly.
+- **Invalid lines** show as a red line number in the gutter (reason in its tooltip) plus a red "Line N: reason" list under the box. A textarea can't colour single lines; this is how "inline in red" is met.
+- **Deferred:** trim cuts and "resulting pieces" for strip/column cuts in the cut list (M5 export); pieces < 1 kerf from an edge flagged non-guillotine (M4 snapping removes such gaps); disjoint leftovers for scoring (M3).
