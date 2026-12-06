@@ -42,3 +42,33 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Advanced panel** also holds "Block grouping pass" and "Improvement time (ms)", which exist in `Settings` but not in the brief's table.
 - **Persistence.** Inputs, settings and rotation overrides persist in localStorage (`sco-inputs`); new settings fields fall back to defaults.
 - **Colours and letters** belong to a piece size (orientation-independent): two lines with the same size share a colour and a letter.
+
+## Wave 1: packers and cut tree
+
+**Strip packer** (`src/solver/strip.ts`)
+
+- A strip is cut into columns, a column into stacked pieces; a piece narrower than its column gets one trim cut (3 stages + trim).
+- Each sheet is packed 6 ways (horizontal or vertical strips × opener policy best-efficiency / tall / flat); most placed area wins, then fewer cuts, then horizontal.
+- Strip and column openers are the first remaining item (sort order) that fits; later items of any size may fill leftover space. Leftover collects in the last strip and at strip ends.
+
+**Block grouping** (`src/solver/grouping.ts`, `withBlockGrouping(fill)`, algorithm-agnostic)
+
+- Identical pieces merge into the c×r block (c·r ≤ n) that fits the usable area and scores best on count × √(short/long); remainders form further blocks.
+- Block uid `blk:<first member uid>`; rotating a block transposes its grid; the block's leaf is replaced by a subtree (row cuts, then piece cuts).
+- If any block stays unplaced, the sheet is retried with those blocks broken up, then with no blocks; the most placed area wins. Grouping never places less than the plain fill. Both strip and guillotine packers use it when `blockGrouping` is on.
+
+**Guillotine best-fit** (`src/solver/guillotine.ts`)
+
+- Piece goes top-left in the chosen free panel. Panel choice: least waste, then smallest short-side leftover, then top-most, left-most, unrotated first.
+- SLAS: if the right leftover is wider than the bottom leftover is tall, cut vertically first; otherwise horizontally. Each sheet is also tried with the opposite rule (LLAS); more placed area wins, then fewer cuts.
+- Free panels are never merged (would break the tree).
+
+**Cut tree** (`src/cutTree/`)
+
+- Cut level = 1 + direction changes from the root; parallel cuts in one panel share a level. Order: by level, then tree pre-order, so each cut follows the cut that released its panel.
+- Cut-list distance is measured from the full sheet's top/left edge (trim included).
+- Guillotine checker: trim the largest leftover band first, then take all separating cuts in the direction with more of them as a strip stack; cut right before the next piece (or right after the previous one if that would leave a sliver). Stress-tested on ~19 500 random cuttable layouts.
+- Leftovers with a tree: each piece-free subtree is one leftover panel. Without a tree: maximal free rectangles (may overlap).
+- Scrap = leftover that fits `minOffcut` in neither orientation. `touchesEdge` and utilization's sheet area use the usable area and the full sheet area respectively.
+
+**Benchmark** (area sort): 2 sheets, 60.1 % utilization for every packer, which is the ceiling for this job (pieces 3.58 m², one sheet 2.98 m²). Sheet 1 is filled to ~94 %.
