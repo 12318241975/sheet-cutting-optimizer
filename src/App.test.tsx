@@ -13,9 +13,9 @@ describe('App', () => {
   it('solves the example job and draws every sheet', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
-    const result = await screen.findByRole('region', { name: 'Result' })
-    expect(result).toBeInTheDocument()
-    expect(screen.getAllByRole('img', { name: /^Sheet \d+$/ }).length).toBeGreaterThan(0)
-    expect(screen.getByText('38 / 38')).toBeInTheDocument()
+    expect(await screen.findByText(/Sheet 1 of \d+/)).toBeInTheDocument()
+    expect(screen.getAllByRole('radio')[0]).toBeInTheDocument()
+    expect(screen.getByText(/Unplaced \(0\)/)).toBeInTheDocument()
+    expect(screen.getByText('Valid')).toBeInTheDocument()
   })
 })

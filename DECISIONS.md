@@ -132,3 +132,16 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Improvement** hill-climbs the top option for `improveMs` (2 s). It swaps neighbours, moves a run of one piece line, swaps two pieces, or fixes one line's orientation. It uses a seeded RNG. Gains are small (≤ 0.01 on the total) and the sheet count never changed in tests.
 - **Worker.** One worker per solve; Solve again cancels by terminating it. Results post as soon as the portfolio finishes (50 pieces ≈ 20 ms, 200 pieces ≈ 115 ms), then "improved" if the pass beats the best. Without `Worker` (tests), a synchronous fallback runs without the improvement pass.
 - **Option cards** draw their own light thumbnails (rects only, up to 6 sheets + "+N"); the score breakdown is in a `<details>` per card. Changing options resets to the first after an improvement arrives.
+
+## Milestone 4: manual editor
+
+- **Invalid drop.** The piece goes to the snapped spot if valid, else the nearest valid spot within the piece's long side (≥ 40 screen px), else back to where the drag started. A notice says which happened.
+- **Snapping.** 8 screen px, never less than one kerf. Targets: usable-area edges, one kerf from facing neighbours, and edge alignment with any piece. Gaps of 0 < g ≤ kerf to a usable edge are always closed (so a piece is never left a sliver off an edge). Arrow nudges (1 mm, Shift 10 mm) are exact.
+- **Rotation** turns about the piece's top-left corner, then closes edge gaps; it is rejected with a notice if the result collides or the piece may not rotate.
+- **Navigation.** Ctrl/Cmd+wheel zooms around the cursor; −/+/Fit buttons. Dragging empty space (or the middle button, or Space+drag) pans. Shift+drag or the "Box select" toggle draws a selection box; Shift/Ctrl-click toggles selection.
+- **Sheets** sit in one scrolling area (not tabs) so pieces can be dragged between them. The tray has a "Place" button per size (first free spot) and "Add sheet" / "Remove empty sheet".
+- **Locking.** L or the toolbar locks a piece (dashed outline, "L" mark); locked pieces can't be moved. This is the basis for "Re-solve the rest" (M6).
+- **Validity vs guillotine.** "Valid" covers geometry only (overlap / off sheet) and blocks export. A non-guillotine sheet with partial cuts off shows a warning with "Switch to Stop cuts" but does not block export.
+- **Cut trees.** Edited sheets get their tree rebuilt after each edit; untouched sheets keep the solver's tree. History keeps 200 steps; Reset is itself undoable.
+- **Improvement vs editing.** Once the user has made an edit, an "improved" result from the background pass no longer replaces the layout being edited.
+- **Results view removed.** The editor's live stats and Unplaced tray replace the read-only results view from M2; the read-only `SheetView` remains for reuse.

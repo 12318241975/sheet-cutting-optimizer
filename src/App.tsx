@@ -9,7 +9,8 @@ import { InputsPanel } from './ui/inputs/InputsPanel'
 import { SettingsPanel } from './ui/inputs/SettingsPanel'
 import { OptionCards } from './ui/options/OptionCards'
 import { SolveProgress } from './ui/options/SolveProgress'
-import { ResultsView } from './ui/results/ResultsView'
+import { LayoutEditor } from './ui/editor/LayoutEditor'
+import { editorStore } from './ui/editor/editorStore'
 
 interface Solved {
   options: PortfolioOption[]
@@ -62,6 +63,8 @@ function App() {
         setSelected(0)
       },
       onImproved: (r) => {
+        // Never swap the layout out from under a user who has started editing.
+        if (editorStore.getState().canUndo) return
         keep(r.options)
         setSelected(0)
       },
@@ -74,6 +77,14 @@ function App() {
   }, [canSolve, parsed, s.settings, inputKey])
 
   useEffect(() => () => handle.current?.cancel(), [])
+
+  // The editor's guillotine warning offers to allow stop cuts.
+  const setSettings = s.setSettings
+  const currentSettings = s.settings
+  const switchToStopCuts = useCallback(() => {
+    setSettings({ ...currentSettings, partialCuts: 'stop' })
+    setSolved((v) => v && { ...v, settings: { ...v.settings, partialCuts: 'stop' } })
+  }, [setSettings, currentSettings])
 
   // `#autosolve` in the URL solves on load (used for screenshots and demos).
   useEffect(() => {
@@ -150,11 +161,12 @@ function App() {
                 pieces={solved.pieces}
                 settings={solved.settings}
               />
-              <ResultsView
-                layout={solved.options[Math.min(selected, solved.options.length - 1)].layout}
+              <LayoutEditor
+                initialLayout={solved.options[Math.min(selected, solved.options.length - 1)].layout}
                 pieces={solved.pieces}
                 stock={solved.stock}
                 settings={solved.settings}
+                onSwitchPartialCuts={switchToStopCuts}
               />
             </>
           ) : (
