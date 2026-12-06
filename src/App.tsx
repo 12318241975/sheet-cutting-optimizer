@@ -16,12 +16,7 @@ import { SolveProgress } from './ui/options/SolveProgress'
 import { ShortcutsHelp } from './ui/ShortcutsHelp'
 import { formatMm } from './units'
 import { LayoutEditor } from './ui/editor/LayoutEditor'
-import {
-  editorStore,
-  useEditorLayout,
-  useEditorNonGuillotine,
-  useEditorValid,
-} from './ui/editor/editorStore'
+import { editorStore, useEditorLayout, useEditorNonGuillotine, useEditorValid } from './ui/editor/editorStore'
 
 interface Solved {
   options: PortfolioOption[]
@@ -181,18 +176,17 @@ function App() {
 
   // Last session: the current project (inputs + result + edits) is kept in
   // localStorage and reopened on the next visit.
-  const sessionJson = useRef<string | null>(null)
-  sessionJson.current = saveProject()
+  const sessionJson = saveProject()
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        if (sessionJson.current) localStorage.setItem(SESSION_KEY, sessionJson.current)
+        if (sessionJson) localStorage.setItem(SESSION_KEY, sessionJson)
       } catch {
         // Storage full or unavailable: the session just isn't kept.
       }
     }, 400)
     return () => clearTimeout(t)
-  })
+  }, [sessionJson])
   const restored = useRef(false)
   useEffect(() => {
     if (restored.current) return

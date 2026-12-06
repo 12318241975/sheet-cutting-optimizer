@@ -60,12 +60,12 @@ export function LeftoverLayer({
       {leftovers
         .filter((r) => r.w > 0 && r.h > 0)
         .map((r, i) => (
-            <g key={`l${i}`} className={r.scrap ? 'leftover scrap' : 'leftover'}>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={`url(#${r.scrap ? scrapId : hatchId})`} />
-              <title>
-                {r.scrap ? 'Scrap' : 'Offcut'} {formatMm(r.w)} × {formatMm(r.h)} mm
-              </title>
-            </g>
+          <g key={`l${i}`} className={r.scrap ? 'leftover scrap' : 'leftover'}>
+            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={`url(#${r.scrap ? scrapId : hatchId})`} />
+            <title>
+              {r.scrap ? 'Scrap' : 'Offcut'} {formatMm(r.w)} × {formatMm(r.h)} mm
+            </title>
+          </g>
         ))}
     </>
   )
