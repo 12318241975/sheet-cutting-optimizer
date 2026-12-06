@@ -14,8 +14,7 @@ export function SheetPatterns({
 }: {
   hatchId: string
   scrapId: string
-  /** Unused since sizes moved to the hover title; kept so callers needn't change. */
-  base?: number
+  base: number
 }) {
   return (
     <defs>
