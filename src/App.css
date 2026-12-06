@@ -102,3 +102,12 @@
   border: 1px solid #f5d77a;
   font-size: 0.85rem;
 }
+
+.solve-error {
+  margin: 12px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fdf2f2;
+  border: 1px solid #f0b4b4;
+  color: #c62828;
+}

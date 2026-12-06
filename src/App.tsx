@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { applyRotationOverrides, findOversize, parsePieces, parseStock } from './parser'
-import { stripPacker } from './solver/strip'
+import { solveInWorker, type SolveHandle } from './solver/client'
+import type { PortfolioOption, SolvePhase } from './solver/portfolio'
 import { useInputs } from './state/store'
-import type { Layout, Piece, Settings, SheetStock } from './types'
+import type { Piece, Settings, SheetStock } from './types'
 import { InputsPanel } from './ui/inputs/InputsPanel'
 import { SettingsPanel } from './ui/inputs/SettingsPanel'
+import { OptionCards } from './ui/options/OptionCards'
+import { SolveProgress } from './ui/options/SolveProgress'
 import { ResultsView } from './ui/results/ResultsView'
 
 interface Solved {
-  layout: Layout
+  options: PortfolioOption[]
   pieces: Piece[]
   stock: SheetStock[]
   settings: Settings
@@ -17,12 +20,13 @@ interface Solved {
   key: string
 }
 
-function runSolve(parsed: { pieces: Piece[]; stock: SheetStock[] }, base: Settings, key: string): Solved {
-  // Milestone 2: a single algorithm (strip packing, area sort).
-  const settings: Settings = { ...base, sort: 'area' }
-  const layout = stripPacker.pack(parsed.pieces, parsed.stock, settings)
-  return { layout, pieces: parsed.pieces, stock: parsed.stock, settings, key }
+interface Progress {
+  phase: SolvePhase | null
+  value: number
+  label: string
 }
+
+const IDLE: Progress = { phase: null, value: 0, label: '' }
 
 function App() {
   const s = useInputs()
@@ -38,14 +42,46 @@ function App() {
   const totalPieces = parsed.pieces.reduce((n, p) => n + p.quantity, 0)
   const canSolve = parsed.pieces.length > 0 && parsed.stock.length > 0 && parsed.errors === 0
   const inputKey = JSON.stringify([parsed.pieces, parsed.stock, s.settings])
-  const [solved, setSolved] = useState<Solved | null>(() =>
-    // `#autosolve` in the URL solves on load (used for screenshots and demos).
-    canSolve && window.location.hash === '#autosolve' ? runSolve(parsed, s.settings, inputKey) : null,
-  )
+  const [solved, setSolved] = useState<Solved | null>(null)
+  const [selected, setSelected] = useState(0)
+  const [progress, setProgress] = useState<Progress>(IDLE)
+  const [error, setError] = useState<string | null>(null)
+  const handle = useRef<SolveHandle | null>(null)
 
   const solve = useCallback(() => {
-    if (canSolve) setSolved(runSolve(parsed, s.settings, inputKey))
+    if (!canSolve) return
+    handle.current?.cancel()
+    setError(null)
+    setProgress({ phase: 'portfolio', value: 0, label: 'Starting…' })
+    const input = { pieces: parsed.pieces, stock: parsed.stock, settings: s.settings }
+    const keep = (options: PortfolioOption[]) => setSolved({ ...input, options, key: inputKey })
+    handle.current = solveInWorker(input, {
+      onProgress: (value, label, phase) => setProgress({ phase, value, label }),
+      onResult: (r) => {
+        keep(r.options)
+        setSelected(0)
+      },
+      onImproved: (r) => {
+        keep(r.options)
+        setSelected(0)
+      },
+      onDone: () => setProgress(IDLE),
+      onError: (m) => {
+        setError(m)
+        setProgress(IDLE)
+      },
+    })
   }, [canSolve, parsed, s.settings, inputKey])
+
+  useEffect(() => () => handle.current?.cancel(), [])
+
+  // `#autosolve` in the URL solves on load (used for screenshots and demos).
+  useEffect(() => {
+    if (window.location.hash !== '#autosolve') return
+    const t = setTimeout(solve, 0)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Ctrl/Cmd+Enter solves from anywhere. Plain Enter never does.
   useEffect(() => {
@@ -98,14 +134,29 @@ function App() {
               {parsed.oversize.length > 0 && ` · ${parsed.oversize.length} size(s) larger than every sheet`}
             </span>
           </div>
+          <SolveProgress phase={progress.phase} progress={progress.value} label={progress.label} />
+          {error && (
+            <p className="solve-error" role="alert">
+              Solving failed: {error}
+            </p>
+          )}
           {stale && <p className="stale-note">Inputs changed since this result. Solve again to update it.</p>}
-          {solved ? (
-            <ResultsView
-              layout={solved.layout}
-              pieces={solved.pieces}
-              stock={solved.stock}
-              settings={solved.settings}
-            />
+          {solved && solved.options.length > 0 ? (
+            <>
+              <OptionCards
+                options={solved.options}
+                selectedIndex={selected}
+                onSelect={setSelected}
+                pieces={solved.pieces}
+                settings={solved.settings}
+              />
+              <ResultsView
+                layout={solved.options[Math.min(selected, solved.options.length - 1)].layout}
+                pieces={solved.pieces}
+                stock={solved.stock}
+                settings={solved.settings}
+              />
+            </>
           ) : (
             <p className="placeholder">Enter pieces and sheets, then press Solve (Ctrl+Enter).</p>
           )}

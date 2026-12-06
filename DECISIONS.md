@@ -106,3 +106,29 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - Skyline fills from the top edge down, trying bottom-left and min-waste per sheet; most placed area wins, then a guillotine-cuttable result.
 - A size that fails on a sheet is skipped for the rest of that sheet. Both use block grouping when on.
 - Density on an over-full single sheet (10 seeds): guillotine 95.0 % (all cuttable), MaxRects 95.5 % (29/70 cuttable), Skyline 94.4 % (42/70).
+
+## Milestone 3: all algorithms, scoring, multiple options
+
+**Scoring** (`src/solver/scoring.ts`). Every term is normalised to 0–1:
+`total = wU·U + wS·S + wC·C + wG·G + wQ·Q − wP·P − wStop·stops − wPlunge·plunges − 1000·unplaced`
+
+- U = placed area ÷ full area of sheets used.
+- S = min(1, minSheets ÷ sheetsUsed), where minSheets = ceil(total piece area ÷ largest stock sheet area).
+- C = clamp(2 − cuts/pieces, 0, 1), so 1 at one cut per piece.
+- G = share of repeatable pieces with an identical neighbour (same id or same size, within kerf + 1 mm, sharing at least half the shorter facing edge).
+- Q = largest leftover ÷ total leftover. Leftovers are disjoint: tree panels, or a disjoint decomposition without a tree.
+- P = share of leftover area in panels not touching the usable area's edge.
+- Each unplaced piece costs 1000, so a layout placing fewer pieces never ranks higher.
+- The tie-breakers can move the total by at most 0.3; the score card shows each term's raw value and points.
+
+**Portfolio** (`src/solver/portfolio.ts`)
+
+- Runs packers × sorts (or only the chosen sort) × rotation on/off × grouping on/off: 56 runs with partial cuts off. Rotation-off and grouping-off runs are skipped when they can't differ.
+- **Near-duplicates.** The brief's literal "same pieces on the same sheets within 1 %" would collapse every one-sheet job into one option. The signature is therefore: per sheet, stock + sorted piece ids, utilization to 1 %, cut count, offcut quality in 2 % steps, and unplaced count. The higher-scoring duplicate is kept.
+- **Selection.** The best total comes first. Then come the winners of Best utilization, Fewest cuts, Best offcuts (Q − P) and Fewest sheets, plus the best guillotine option when any candidate isn't guillotine. Remaining slots fill by total, preferring a different sheet assignment or cut count.
+
+**Improvement and worker**
+
+- **Improvement** hill-climbs the top option for `improveMs` (2 s). It swaps neighbours, moves a run of one piece line, swaps two pieces, or fixes one line's orientation. It uses a seeded RNG. Gains are small (≤ 0.01 on the total) and the sheet count never changed in tests.
+- **Worker.** One worker per solve; Solve again cancels by terminating it. Results post as soon as the portfolio finishes (50 pieces ≈ 20 ms, 200 pieces ≈ 115 ms), then "improved" if the pass beats the best. Without `Worker` (tests), a synchronous fallback runs without the improvement pass.
+- **Option cards** draw their own light thumbnails (rects only, up to 6 sheets + "+N"); the score breakdown is in a `<details>` per card. Changing options resets to the first after an improvement arrives.

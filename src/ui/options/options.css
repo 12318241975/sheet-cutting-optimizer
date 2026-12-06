@@ -1,0 +1,188 @@
+.option-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.option-card {
+  flex: 1 1 220px;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.option-card.selected {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px #2563eb33;
+}
+
+.option-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px 8px 0 0;
+}
+
+.option-main:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.option-title {
+  font-weight: 600;
+}
+
+.option-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.option-badge {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e4e7eb;
+  color: #323f4b;
+}
+
+.option-badge.primary {
+  background: #2563eb;
+  color: #fff;
+}
+
+.option-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 40px;
+}
+
+.option-thumb .thumb-bg {
+  fill: #e9e4da;
+}
+
+.option-thumb .thumb-piece {
+  stroke: #1f2933;
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.option-thumb .thumb-outline {
+  fill: none;
+  stroke: #1f2933;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.option-more {
+  font-size: 0.8rem;
+  color: #616e7c;
+}
+
+.option-util {
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.option-facts,
+.option-source {
+  font-size: 0.85rem;
+  color: #3e4c59;
+}
+
+.option-source {
+  color: #7b8794;
+}
+
+.option-unplaced {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.option-score {
+  border-top: 1px solid #e4e7eb;
+  padding: 6px 12px 8px;
+  font-size: 0.8rem;
+}
+
+.option-score summary {
+  cursor: pointer;
+}
+
+.score-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-table th,
+.score-table td {
+  padding: 1px 4px;
+  text-align: right;
+  font-weight: normal;
+}
+
+.score-table th[scope='row'] {
+  text-align: left;
+}
+
+.score-table thead th {
+  color: #7b8794;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+
+.score-table tfoot th,
+.score-table tfoot td {
+  border-top: 1px solid #cbd2d9;
+  font-weight: 600;
+}
+
+.solve-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: #3e4c59;
+}
+
+.solve-progress-bar {
+  flex: 0 0 200px;
+  height: 8px;
+  border-radius: 4px;
+  background: #e4e7eb;
+  overflow: hidden;
+}
+
+.solve-progress-fill {
+  height: 100%;
+  background: #2563eb;
+  transition: width 0.1s linear;
+}
+
+.solve-progress.improve .solve-progress-fill {
+  background: #93d3a2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .solve-progress-fill {
+    transition: none;
+  }
+}

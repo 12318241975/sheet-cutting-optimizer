@@ -10,10 +10,10 @@ describe('App', () => {
     expect(screen.getAllByText(/38 pieces in 3 sizes/).length).toBeGreaterThan(0)
   })
 
-  it('solves the example job and draws every sheet', () => {
+  it('solves the example job and draws every sheet', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Solve' }))
-    const result = screen.getByRole('region', { name: 'Result' })
+    const result = await screen.findByRole('region', { name: 'Result' })
     expect(result).toBeInTheDocument()
     expect(screen.getAllByRole('img', { name: /^Sheet \d+$/ }).length).toBeGreaterThan(0)
     expect(screen.getByText('38 / 38')).toBeInTheDocument()
