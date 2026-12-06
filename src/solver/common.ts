@@ -181,9 +181,30 @@ export function packSheets(
   const fillOn = (s: SheetStock, items: Item[]): SheetFill =>
     fill(usableArea(s, settings), items, settings, s)
 
+  const inStock = (s: SheetStock) => {
+    const q = left.get(s.id)
+    return q === null || q === undefined || q > 0
+  }
+  const bySizeAsc = [...stock].sort((a, b) => a.w * a.h - b.w * b.h)
+  const largestUsable = Math.max(0, ...stock.map((s) => usableArea(s, settings)).map((r) => r.w * r.h))
+
   while (remaining.length > 0) {
     let used: { s: SheetStock; result: SheetFill } | null = null
-    for (const s of ordered) {
+    // Finishing check: if everything left fits on one sheet, use the smallest
+    // in-stock line that holds it all (unless priority is 'listed').
+    const remainingArea = remaining.reduce((a, i) => a + i.w * i.h, 0)
+    if (settings.sheetPriority !== 'listed' && remainingArea <= largestUsable) {
+      for (const s of bySizeAsc) {
+        const r = usableArea(s, settings)
+        if (!inStock(s) || r.w * r.h < remainingArea) continue
+        const result = fillOn(s, remaining)
+        if (result.placements.length === remaining.length) {
+          used = { s, result }
+          break
+        }
+      }
+    }
+    for (const s of used ? [] : ordered) {
       const q = left.get(s.id)
       if (q !== null && q !== undefined && q <= 0) continue
       const result = fillOn(s, remaining)

@@ -1,0 +1,50 @@
+.sheet-view {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.sheet-view .sheet-bg {
+  fill: #e9e4da;
+}
+
+.sheet-view .sheet-trim {
+  fill: none;
+  stroke: #b8ad99;
+  stroke-dasharray: 20 14;
+  stroke-width: 4;
+}
+
+.sheet-view .sheet-outline {
+  fill: none;
+  stroke: #1f2933;
+  stroke-width: 8;
+  vector-effect: non-scaling-stroke;
+}
+
+.sheet-view .piece rect {
+  stroke: #1f2933;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.sheet-view .piece.highlight rect {
+  stroke: #d64545;
+  stroke-width: 2.5;
+}
+
+.sheet-view text {
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+  fill: #1f2933;
+}
+
+.sheet-view .piece-label {
+  font-weight: 600;
+}
+
+.sheet-view .leftover-label {
+  fill: #52606d;
+}

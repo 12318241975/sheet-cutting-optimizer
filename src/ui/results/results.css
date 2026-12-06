@@ -1,0 +1,90 @@
+.results {
+  margin-top: 16px;
+}
+
+.results-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0 0 16px;
+}
+
+.results-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.results-stats dt {
+  font-size: 0.75rem;
+  color: #7b8794;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.results-stats dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.unplaced {
+  border: 1px solid #f0b4b4;
+  background: #fdf2f2;
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.unplaced h3 {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+  color: #c62828;
+}
+
+.unplaced ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.85rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border: 1px solid #1f2933;
+  vertical-align: baseline;
+}
+
+.sheet-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.sheet-card {
+  margin: 0;
+  background: #fff;
+  border: 1px solid #e4e7eb;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.sheet-card figcaption {
+  font-size: 0.85rem;
+  color: #52606d;
+  margin-bottom: 8px;
+}
+
+.offcuts {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: #52606d;
+  max-width: 300px;
+}

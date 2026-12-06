@@ -72,3 +72,12 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - Scrap = leftover that fits `minOffcut` in neither orientation. `touchesEdge` and utilization's sheet area use the usable area and the full sheet area respectively.
 
 **Benchmark** (area sort): 2 sheets, 60.1 % utilization for every packer, which is the ceiling for this job (pieces 3.58 m², one sheet 2.98 m²). Sheet 1 is filled to ~94 %.
+
+## Milestone 2: single solver and sheet view
+
+- **Finishing check in the driver.** Before each new sheet, if all remaining pieces fit on one sheet, the smallest in-stock line that holds them all is used, even if it is larger than the priority's first choice. Without it, "smallest first" filled two 1000×2000 sheets at 53 % when one 1220×2440 holds everything at 72 %. Skipped for "the order listed".
+- **M2 solves with strip packing + area sort** on the main thread; M3 replaces this with the portfolio in a Web Worker.
+- **Sheet view.** Pieces show "letter label" and "w × h"; text shrinks to fit and hides in pieces too small for it (the full text stays in a hover tooltip). Hovering a piece highlights all pieces of that piece line on every sheet. Leftovers are hatched with dimensions; scrap is darker and unlabelled; edge trim is a dashed outline.
+- **Stale result.** Editing inputs keeps the last result on screen with a "Solve again" note instead of clearing it.
+- **Shortcut.** Ctrl/Cmd+Enter solves. `#autosolve` in the URL solves on load (used for headless screenshots).
+- **Browser checks** use headless Edge screenshots, because Claude in Chrome can't drive Opera (the user's browser).

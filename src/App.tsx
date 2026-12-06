@@ -1,9 +1,28 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { applyRotationOverrides, findOversize, parsePieces, parseStock } from './parser'
+import { stripPacker } from './solver/strip'
 import { useInputs } from './state/store'
+import type { Layout, Piece, Settings, SheetStock } from './types'
 import { InputsPanel } from './ui/inputs/InputsPanel'
 import { SettingsPanel } from './ui/inputs/SettingsPanel'
+import { ResultsView } from './ui/results/ResultsView'
+
+interface Solved {
+  layout: Layout
+  pieces: Piece[]
+  stock: SheetStock[]
+  settings: Settings
+  /** Inputs the result was solved from, to flag a stale result. */
+  key: string
+}
+
+function runSolve(parsed: { pieces: Piece[]; stock: SheetStock[] }, base: Settings, key: string): Solved {
+  // Milestone 2: a single algorithm (strip packing, area sort).
+  const settings: Settings = { ...base, sort: 'area' }
+  const layout = stripPacker.pack(parsed.pieces, parsed.stock, settings)
+  return { layout, pieces: parsed.pieces, stock: parsed.stock, settings, key }
+}
 
 function App() {
   const s = useInputs()
@@ -18,6 +37,29 @@ function App() {
 
   const totalPieces = parsed.pieces.reduce((n, p) => n + p.quantity, 0)
   const canSolve = parsed.pieces.length > 0 && parsed.stock.length > 0 && parsed.errors === 0
+  const inputKey = JSON.stringify([parsed.pieces, parsed.stock, s.settings])
+  const [solved, setSolved] = useState<Solved | null>(() =>
+    // `#autosolve` in the URL solves on load (used for screenshots and demos).
+    canSolve && window.location.hash === '#autosolve' ? runSolve(parsed, s.settings, inputKey) : null,
+  )
+
+  const solve = useCallback(() => {
+    if (canSolve) setSolved(runSolve(parsed, s.settings, inputKey))
+  }, [canSolve, parsed, s.settings, inputKey])
+
+  // Ctrl/Cmd+Enter solves from anywhere. Plain Enter never does.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        solve()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [solve])
+
+  const stale = solved !== null && solved.key !== inputKey
 
   return (
     <div className="app">
@@ -40,7 +82,13 @@ function App() {
         </aside>
         <main className="app-main">
           <div className="solve-bar">
-            <button type="button" className="solve-button" disabled={!canSolve}>
+            <button
+              type="button"
+              className="solve-button"
+              disabled={!canSolve}
+              onClick={solve}
+              title="Ctrl+Enter"
+            >
               Solve
             </button>
             <span className="solve-summary">
@@ -50,7 +98,17 @@ function App() {
               {parsed.oversize.length > 0 && ` · ${parsed.oversize.length} size(s) larger than every sheet`}
             </span>
           </div>
-          <p className="placeholder">Solving arrives in Milestone 2.</p>
+          {stale && <p className="stale-note">Inputs changed since this result. Solve again to update it.</p>}
+          {solved ? (
+            <ResultsView
+              layout={solved.layout}
+              pieces={solved.pieces}
+              stock={solved.stock}
+              settings={solved.settings}
+            />
+          ) : (
+            <p className="placeholder">Enter pieces and sheets, then press Solve (Ctrl+Enter).</p>
+          )}
         </main>
       </div>
     </div>
