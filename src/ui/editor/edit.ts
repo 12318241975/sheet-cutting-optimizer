@@ -72,6 +72,10 @@ export function applyMoves(
         if (p.locked) lockedOf.set(p.uid, true)
       }
   for (const u of layout.unplaced) if (byUid.has(u.uid)) pieceIdOf.set(u.uid, u.pieceId)
+  // A piece whose size is unknown can't be re-placed: leave it where it is
+  // rather than dropping it from its sheet (moving it to the tray is fine).
+  for (const [uid, m] of byUid) if (m.to !== 'tray' && !pieces.get(pieceIdOf.get(uid)!)) byUid.delete(uid)
+  if (byUid.size === 0) return layout
 
   const makePlacement = (uid: string, to: Exclude<MoveTarget, 'tray'>): Placement | null => {
     const pieceId = pieceIdOf.get(uid)!

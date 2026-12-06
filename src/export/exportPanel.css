@@ -5,9 +5,9 @@
   gap: 8px 16px;
   margin-top: 12px;
   padding: 8px 12px;
-  border: 1px solid #d9e2ec;
+  border: 1px solid #2f3843;
   border-radius: 6px;
-  background: #fff;
+  background: #1b2028;
 }
 
 .export-name {
@@ -15,16 +15,16 @@
   align-items: center;
   gap: 6px;
   font-size: 0.85rem;
-  color: #52606d;
+  color: #a9b4bf;
 }
 
 .export-name input {
   font: inherit;
   font-size: 0.95rem;
-  color: #1f2933;
+  color: #e4e7eb;
   padding: 4px 8px;
   width: 200px;
-  border: 1px solid #bcccdc;
+  border: 1px solid #4a5562;
   border-radius: 4px;
 }
 
@@ -38,15 +38,15 @@
   font: inherit;
   font-size: 0.9rem;
   padding: 5px 12px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid #4f5b69;
   border-radius: 4px;
-  background: #f5f7fa;
-  color: #1f2933;
+  background: #232a33;
+  color: #e4e7eb;
   cursor: pointer;
 }
 
 .export-buttons button:hover:not(:disabled) {
-  background: #e4e7eb;
+  background: #2f3843;
 }
 
 .export-buttons button:disabled {
@@ -58,7 +58,18 @@
   flex-basis: 100%;
   margin: 0;
   font-size: 0.85rem;
-  color: #b42318;
+  color: #ff7a6b;
+}
+
+.export-warning {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  color: #f3cf7a;
+  background: #3a3117;
+  border: 1px solid #7a6326;
+  border-radius: 4px;
 }
 
 .export-status {
@@ -67,13 +78,13 @@
 }
 
 .export-status-busy {
-  color: #52606d;
+  color: #a9b4bf;
 }
 
 .export-status-ok {
-  color: #1d7a3e;
+  color: #5fd08f;
 }
 
 .export-status-error {
-  color: #b42318;
+  color: #ff7a6b;
 }

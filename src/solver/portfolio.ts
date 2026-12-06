@@ -8,7 +8,17 @@
  * improvement pass) as a stream of messages. The Web Worker and the
  * synchronous fallback both run it.
  */
-import type { Layout, Packer, Piece, Settings, SheetStock, SortMethod } from '../types'
+import type {
+  CutNode,
+  Layout,
+  Packer,
+  Piece,
+  Placement,
+  Rect,
+  Settings,
+  SheetStock,
+  SortMethod,
+} from '../types'
 import { guillotinePacker } from './guillotine'
 import { improveLayout } from './improve'
 import { scoreDetails, type ScoreContributions, type ScoreDetails } from './scoring'
@@ -107,12 +117,9 @@ export function planRuns(pieces: Piece[], settings: Settings, packers: Packer[])
 }
 
 /**
- * Near-duplicate signature. The brief: "same pieces on the same sheets within
- * 1% utilization". Per sheet: stock id + sorted piece ids (instances of a
- * piece are interchangeable); sheets sorted; plus utilization rounded to 1%.
- * Because a one-sheet job would otherwise collapse into a single option, the
- * cut count and offcut quality (2% buckets) are part of the signature too:
- * layouts that also cut the same and leave the same offcuts look the same.
+ * Sheet-assignment signature: per sheet, stock id + sorted piece ids
+ * (instances of a piece are interchangeable); sheets sorted; plus the
+ * unplaced count. Equal signatures mean "the same pieces on the same sheets".
  */
 export function layoutSignature(layout: Layout): string {
   const sheets = layout.sheets
@@ -125,11 +132,155 @@ export function layoutSignature(layout: Layout): string {
     )
     .sort()
     .join('|')
-  const sc = layout.score
-  const extra = sc
-    ? `u${Math.round(sc.utilization * 100)}c${sc.cutCount}q${Math.round(sc.offcutQuality * 50)}`
-    : ''
-  return `${sheets}#${extra}#n${layout.unplaced.length}`
+  return `${sheets}#n${layout.unplaced.length}`
+}
+
+/** Share of pieces placed elsewhere at or above which two layouts look different. */
+export const VISIBLE_MOVED_SHARE = 0.3
+/** Relative cut-count difference within which two layouts cut "the same". */
+export const SAME_CUTS_SHARE = 0.1
+
+type KeyBag = Map<string, number>
+
+/** Per-layout data for the geometry comparison, computed once per layout. */
+interface Shape {
+  signature: string
+  /** Sorted `stock:dir` of every sheet's first cut ('-' without a tree). */
+  firstCuts: string
+  /** Per sheet: stock id; placements keyed absolutely and within their strip. */
+  sheets: { stockId: string; abs: KeyBag; strip: KeyBag }[]
+  placed: number
+}
+
+const shapes = new WeakMap<Layout, Shape>()
+
+const bagAdd = (bag: KeyBag, k: string) => bag.set(k, (bag.get(k) ?? 0) + 1)
+
+/**
+ * The first-level panels (strips) of a cut tree: the panels left by the
+ * chain of cuts in the root's direction. A leaf root is one whole panel.
+ */
+function firstLevelPanels(root: CutNode): { dir: string; panels: Rect[] } {
+  if (root.kind === 'leaf') return { dir: '-', panels: [root] }
+  const dir = root.dir
+  const panels: Rect[] = []
+  const walk = (n: CutNode) => {
+    if (n.kind === 'split' && n.dir === dir) {
+      walk(n.children[0])
+      walk(n.children[1])
+    } else panels.push(n)
+  }
+  walk(root)
+  return { dir, panels }
+}
+
+function shapeOf(layout: Layout): Shape {
+  let s = shapes.get(layout)
+  if (s) return s
+  const sheets = layout.sheets.map((sh) => {
+    const abs: KeyBag = new Map()
+    const strip: KeyBag = new Map()
+    const key = (p: Placement, ox: number, oy: number) => `${p.pieceId}@${p.x - ox},${p.y - oy},${p.w}x${p.h}`
+    for (const p of sh.placements) bagAdd(abs, key(p, 0, 0))
+    if (!sh.cutTree) {
+      for (const [k, n] of abs) strip.set(k, n)
+    } else {
+      // Key each piece by its strip (direction + width) and its offset in it,
+      // so the same strips in another order count as the same layout.
+      const { dir, panels } = firstLevelPanels(sh.cutTree)
+      for (const p of sh.placements) {
+        const panel = panels.find(
+          (r) => p.x >= r.x && p.y >= r.y && p.x + p.w <= r.x + r.w && p.y + p.h <= r.y + r.h,
+        )
+        if (!panel) bagAdd(strip, `?${key(p, 0, 0)}`)
+        else bagAdd(strip, `${dir}${dir === 'h' ? panel.h : panel.w}|${key(p, panel.x, panel.y)}`)
+      }
+    }
+    return { stockId: sh.stockId, abs, strip }
+  })
+  s = {
+    signature: layoutSignature(layout),
+    firstCuts: layout.sheets
+      .map((sh) => `${sh.stockId}:${sh.cutTree?.kind === 'split' ? sh.cutTree.dir : '-'}`)
+      .sort()
+      .join(','),
+    sheets,
+    placed: layout.sheets.reduce((a, sh) => a + sh.placements.length, 0),
+  }
+  shapes.set(layout, s)
+  return s
+}
+
+/** Share of pieces without a match, sheets paired greedily by stock and overlap. */
+function unmatchedShare(sa: Shape, sb: Shape, bag: 'abs' | 'strip'): number {
+  const total = Math.max(sa.placed, sb.placed)
+  if (total === 0) return 0
+  const used = new Set<number>()
+  let same = 0
+  for (const x of sa.sheets) {
+    let bestJ = -1
+    let bestN = -1
+    sb.sheets.forEach((y, j) => {
+      if (used.has(j) || y.stockId !== x.stockId) return
+      let n = 0
+      for (const [k, c] of x[bag]) n += Math.min(c, y[bag].get(k) ?? 0)
+      if (n > bestN) {
+        bestN = n
+        bestJ = j
+      }
+    })
+    if (bestJ >= 0) {
+      used.add(bestJ)
+      same += bestN
+    }
+  }
+  return 1 - same / total
+}
+
+/**
+ * Share of pieces placed differently between two layouts (0 = the same
+ * picture, 1 = nothing in common). A piece counts as "in the same place" if
+ * it sits at the same position and orientation on a matching sheet, or at
+ * the same offset inside an identical first-level strip (so reordering the
+ * strips, or the same placements under another cut plan, is not a change).
+ * Sheets are paired greedily with the unused sheet of the same stock that
+ * has the most pieces in common.
+ */
+export function movedShare(a: Layout, b: Layout): number {
+  const sa = shapeOf(a)
+  const sb = shapeOf(b)
+  return Math.min(unmatchedShare(sa, sb, 'abs'), unmatchedShare(sa, sb, 'strip'))
+}
+
+/** At least 30% of the pieces sit elsewhere (see `movedShare`). */
+export function visiblyDifferent(a: Layout, b: Layout): boolean {
+  return movedShare(a, b) >= VISIBLE_MOVED_SHARE
+}
+
+/** Another first-cut direction on some sheet, or another algorithm. */
+function differentStructure(a: Layout, b: Layout): boolean {
+  return a.algorithm !== b.algorithm || shapeOf(a).firstCuts !== shapeOf(b).firstCuts
+}
+
+/**
+ * Near-duplicates: the brief's "same pieces on the same sheets within 1%
+ * utilization", narrowed so a one-sheet job still offers choices. Two
+ * layouts are near-duplicates when all of these hold:
+ * - same sheet assignment (stock + piece multiset per sheet, same unplaced);
+ * - utilization within 1 point;
+ * - cut counts within ±10% of the larger;
+ * - not visibly different: under 30% of the pieces placed elsewhere
+ *   (see `movedShare`).
+ */
+export function isNearDuplicate(a: Layout, b: Layout): boolean {
+  const sa = a.score
+  const sb = b.score
+  if (!sa || !sb) return false
+  if (shapeOf(a).signature !== shapeOf(b).signature) return false
+  if (Math.abs(sa.utilization - sb.utilization) >= 0.01) return false
+  const maxCuts = Math.max(sa.cutCount, sb.cutCount)
+  if (Math.abs(sa.cutCount - sb.cutCount) > SAME_CUTS_SHARE * maxCuts) return false
+  return !visiblyDifferent(a, b)
 }
 
 /** Higher first: fewer unplaced pieces, then higher total. */
@@ -150,14 +301,16 @@ export function toCandidate(
   return { layout: scored, details, signature: layoutSignature(scored), improved }
 }
 
-/** Keep the best candidate per signature; sorted best first. */
+/**
+ * Drop near-duplicates, keeping the better of each pair; sorted best first.
+ * Greedy in rank order: a candidate is kept unless it is a near-duplicate of
+ * one already kept.
+ */
 export function dedupe(cands: Candidate[]): Candidate[] {
-  const bySig = new Map<string, Candidate>()
-  for (const c of cands) {
-    const old = bySig.get(c.signature)
-    if (!old || compareCandidates(c, old) < 0) bySig.set(c.signature, c)
-  }
-  return [...bySig.values()].sort(compareCandidates)
+  const kept: Candidate[] = []
+  for (const c of [...cands].sort(compareCandidates))
+    if (!kept.some((k) => k.signature === c.signature && isNearDuplicate(k.layout, c.layout))) kept.push(c)
+  return kept
 }
 
 /** Run every planned packer run; returns distinct candidates, best first. */
@@ -206,9 +359,12 @@ const allGuillotine = (l: Layout) => l.sheets.every((s) => s.cutTree !== null ||
  *    offcuts (highest Q − P), fewest sheets (only if fewer than the top
  *    option). Winners are taken among the candidates that place the most
  *    pieces; ties go to the higher total.
- * 4. Fill the remaining slots by total, first skipping candidates with the
- *    same sheet assignment and cut count as one already chosen.
- * Each label goes to its winner only. The result is sorted by total.
+ * 4. Fill the remaining slots by total, only from candidates that place the
+ *    most pieces and are visibly different from every option chosen so far
+ *    (≥ 30% of pieces elsewhere, see `movedShare`): first those that also
+ *    differ in structure (algorithm or first-cut direction), then the rest.
+ * Fewer than N options are returned when there are not enough distinct
+ * candidates. Each label goes to its winner only. The result is sorted by total.
  */
 export function selectOptions(cands: Candidate[], settings: Settings): PortfolioOption[] {
   const n = Math.max(1, Math.min(6, Math.round(settings.optionsShown)))
@@ -224,13 +380,16 @@ export function selectOptions(cands: Candidate[], settings: Settings): Portfolio
   const top = pool[0]
   const labels = new Map<Candidate, OptionLabel[]>()
   const chosen: Candidate[] = []
-  const add = (c: Candidate, label: OptionLabel) => {
+  const add = (cand: Candidate, label: OptionLabel) => {
+    // A near-copy of a chosen option: that option carries the label.
+    const c = labels.has(cand) ? cand : (chosen.find((o) => isNearDuplicate(o.layout, cand.layout)) ?? cand)
     if (!labels.has(c)) {
       if (chosen.length >= n) return
       labels.set(c, [])
       chosen.push(c)
     }
-    labels.get(c)!.push(label)
+    const l = labels.get(c)!
+    if (!l.includes(label)) l.push(label)
   }
   add(top, 'Best score')
   if (pool.some((c) => !allGuillotine(c.layout))) {
@@ -253,12 +412,12 @@ export function selectOptions(cands: Candidate[], settings: Settings): Portfolio
   const fewest = pick((c, best) => b(best).sheetsUsed - b(c).sheetsUsed)
   if (b(fewest).sheetsUsed < b(top).sheetsUsed) add(fewest, 'Fewest sheets')
 
-  const assignment = (c: Candidate) => `${c.signature.split('#')[0]}#${b(c).cutCount}`
   for (const strict of [true, false]) {
-    for (const c of sorted) {
+    for (const c of pool) {
       if (chosen.length >= n) break
       if (labels.has(c)) continue
-      if (strict && chosen.some((o) => assignment(o) === assignment(c))) continue
+      if (!chosen.every((o) => visiblyDifferent(o.layout, c.layout))) continue
+      if (strict && !chosen.every((o) => differentStructure(o.layout, c.layout))) continue
       labels.set(c, [])
       chosen.push(c)
     }

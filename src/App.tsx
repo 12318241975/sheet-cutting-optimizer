@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { applyRotationOverrides, findOversize, parsePieces, parseStock } from './parser'
 import { solveInWorker, type SolveHandle } from './solver/client'
-import { usableOffcuts } from './cutTree'
+import { usableOffcuts, withRebuiltTree } from './cutTree'
 import { ExportPanel } from './export/ExportPanel'
-import { parseProject, serializeProject } from './export/project'
+import { checkProjectLayout, parseProject, serializeProject } from './export/project'
 import { resolveRest } from './solver/resolve'
 import { optionFromLayout, type PortfolioOption, type SolvePhase } from './solver/portfolio'
 import { useInputs } from './state/store'
@@ -16,10 +16,17 @@ import { SolveProgress } from './ui/options/SolveProgress'
 import { ShortcutsHelp } from './ui/ShortcutsHelp'
 import { formatMm } from './units'
 import { LayoutEditor } from './ui/editor/LayoutEditor'
-import { editorStore, useEditorLayout, useEditorValid } from './ui/editor/editorStore'
+import {
+  editorStore,
+  useEditorLayout,
+  useEditorNonGuillotine,
+  useEditorValid,
+} from './ui/editor/editorStore'
 
 interface Solved {
   options: PortfolioOption[]
+  /** Hand edits per option, kept when the user switches between option cards. */
+  edits: (Layout | null)[]
   pieces: Piece[]
   stock: SheetStock[]
   settings: Settings
@@ -32,6 +39,8 @@ interface Progress {
   value: number
   label: string
 }
+
+const SESSION_KEY = 'sco-session-v2'
 
 const IDLE: Progress = { phase: null, value: 0, label: '' }
 
@@ -54,6 +63,10 @@ function App() {
   const [progress, setProgress] = useState<Progress>(IDLE)
   const [error, setError] = useState<string | null>(null)
   const handle = useRef<SolveHandle | null>(null)
+  const selectedRef = useRef(0)
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
 
   const solve = useCallback(() => {
     if (!canSolve) return
@@ -61,7 +74,7 @@ function App() {
     setError(null)
     setProgress({ phase: 'portfolio', value: 0, label: 'Starting…' })
     const input = { pieces: parsed.pieces, stock: parsed.stock, settings: s.settings }
-    const keep = (options: PortfolioOption[]) => setSolved({ ...input, options, key: inputKey })
+    const keep = (options: PortfolioOption[]) => setSolved({ ...input, options, edits: [], key: inputKey })
     handle.current = solveInWorker(input, {
       onProgress: (value, label, phase) => setProgress({ phase, value, label }),
       onResult: (r) => {
@@ -69,8 +82,9 @@ function App() {
         setSelected(0)
       },
       onImproved: (r) => {
-        // Never swap the layout out from under a user who has started editing.
-        if (editorStore.getState().canUndo) return
+        // Never swap the layout out from under a user who has started editing
+        // or has picked another option.
+        if (editorStore.getState().canUndo || selectedRef.current !== 0) return
         keep(r.options)
         setSelected(0)
       },
@@ -86,7 +100,30 @@ function App() {
 
   const editedLayout = useEditorLayout()
   const editValid = useEditorValid()
-  const shownLayout = solved ? solved.options[Math.min(selected, solved.options.length - 1)].layout : null
+  const nonGuillotine = useEditorNonGuillotine()
+  const exportWarning = (() => {
+    if (!solved || solved.settings.partialCuts !== 'off' || !editedLayout || nonGuillotine.length === 0)
+      return undefined
+    const names = editedLayout.sheets
+      .map((sh, i) => (nonGuillotine.includes(sh.id) ? `Sheet ${i + 1}` : null))
+      .filter(Boolean)
+      .join(', ')
+    return `${names} can't be cut with straight full-length cuts; its cut list will be empty.`
+  })()
+  const shownIndex = solved ? Math.min(selected, solved.options.length - 1) : 0
+  const shownLayout = solved ? solved.options[shownIndex].layout : null
+
+  // Switching option cards keeps the hand edits of the option being left.
+  const selectOption = (i: number) => {
+    if (!solved || i === shownIndex) return
+    const st = editorStore.getState()
+    if (st.layout && st.canUndo) {
+      const edits = [...solved.edits]
+      edits[shownIndex] = st.layout
+      setSolved({ ...solved, edits })
+    }
+    setSelected(i)
+  }
 
   const saveProject = () =>
     serializeProject({
@@ -103,6 +140,33 @@ function App() {
     const r = parseProject(json)
     if (!r.ok) return r.error
     const p = r.project
+    // Work everything out before touching any state, so a bad file changes nothing.
+    let next: Solved | null = null
+    try {
+      const pieces = applyRotationOverrides(parsePieces(p.piecesText).pieces, p.rotationOverrides)
+      const stock = parseStock(p.stockText).stock
+      // Never trust stored cut trees: rebuild them from the placements.
+      const rebuild = (l: Layout | null | undefined): Layout | null =>
+        l ? { ...l, sheets: l.sheets.map((sh) => withRebuiltTree(sh, p.settings)), score: undefined } : null
+      const edited = rebuild(p.layout)
+      const original = rebuild(p.solverLayout) ?? edited
+      for (const l of [edited, original]) {
+        const problem = l && checkProjectLayout(l, pieces, stock)
+        if (problem) return `The saved layout doesn't match the saved pieces: ${problem}`
+      }
+      if (original) {
+        next = {
+          options: [optionFromLayout(original, pieces, stock, p.settings)],
+          edits: [edited && edited !== original ? edited : null],
+          pieces,
+          stock,
+          settings: p.settings,
+          key: JSON.stringify([pieces, stock, p.settings]),
+        }
+      }
+    } catch (e) {
+      return `Could not open this project: ${e instanceof Error ? e.message : String(e)}`
+    }
     handle.current?.cancel()
     setProgress(IDLE)
     s.setProjectName(p.name)
@@ -110,31 +174,45 @@ function App() {
     s.setStockText(p.stockText)
     s.setSettings(p.settings)
     s.setRotationOverrides(p.rotationOverrides)
-    const layout = p.layout ?? p.solverLayout
-    if (!layout) {
-      setSolved(null)
-      return null
-    }
-    const pieces = applyRotationOverrides(parsePieces(p.piecesText).pieces, p.rotationOverrides)
-    const stock = parseStock(p.stockText).stock
-    const key = JSON.stringify([pieces, stock, p.settings])
-    setSolved({
-      options: [optionFromLayout(layout, pieces, stock, p.settings)],
-      pieces,
-      stock,
-      settings: p.settings,
-      key,
-    })
+    setSolved(next)
     setSelected(0)
     return null
   }
+
+  // Last session: the current project (inputs + result + edits) is kept in
+  // localStorage and reopened on the next visit.
+  const sessionJson = useRef<string | null>(null)
+  sessionJson.current = saveProject()
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (sessionJson.current) localStorage.setItem(SESSION_KEY, sessionJson.current)
+      } catch {
+        // Storage full or unavailable: the session just isn't kept.
+      }
+    }, 400)
+    return () => clearTimeout(t)
+  })
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current) return
+    restored.current = true
+    if (window.location.hash === '#autosolve') return
+    const saved = localStorage.getItem(SESSION_KEY)
+    if (saved) setTimeout(() => loadProject(saved), 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // The editor's guillotine warning offers to allow stop cuts.
   const setSettings = s.setSettings
   const currentSettings = s.settings
   const switchToStopCuts = useCallback(() => {
     setSettings({ ...currentSettings, partialCuts: 'stop' })
-    setSolved((v) => v && { ...v, settings: { ...v.settings, partialCuts: 'stop' } })
+    setSolved((v) => {
+      if (!v) return v
+      const settings: Settings = { ...v.settings, partialCuts: 'stop' }
+      return { ...v, settings, key: JSON.stringify([v.pieces, v.stock, settings]) }
+    })
   }, [setSettings, currentSettings])
 
   // `#autosolve` in the URL solves on load (used for screenshots and demos).
@@ -166,6 +244,20 @@ function App() {
       }
     return [...counts].map(([size, n]) => `${size}x${n}`)
   }, [solved, editedLayout])
+
+  const [copied, setCopied] = useState(false)
+  const copyOffcuts = async () => {
+    if (offcutLines.length === 0) return
+    // Same lines "Add to inventory" appends (WxHxQty), so they paste straight back in.
+    const text = offcutLines.join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      window.prompt('Copy the offcut sizes:', text)
+    }
+  }
 
   const addOffcutsToInventory = () => {
     if (offcutLines.length === 0) return
@@ -253,6 +345,7 @@ function App() {
           <ExportPanel
             layout={solved ? editedLayout : null}
             valid={editValid}
+            warning={exportWarning}
             pieces={solved?.pieces ?? parsed.pieces}
             stock={solved?.stock ?? parsed.stock}
             settings={solved?.settings ?? s.settings}
@@ -272,13 +365,14 @@ function App() {
             <>
               <OptionCards
                 options={solved.options}
-                selectedIndex={selected}
-                onSelect={setSelected}
+                selectedIndex={shownIndex}
+                onSelect={selectOption}
                 pieces={solved.pieces}
                 settings={solved.settings}
               />
               <LayoutEditor
                 initialLayout={shownLayout!}
+                initialEdited={solved.edits[shownIndex]}
                 pieces={solved.pieces}
                 stock={solved.stock}
                 settings={solved.settings}
@@ -295,7 +389,15 @@ function App() {
                   Add {offcutLines.reduce((n, l) => n + Number(l.split('x')[2]), 0)} usable offcuts to
                   inventory
                 </button>
-                <span>Appends them to the sheet inventory for the next job.</span>
+                <button
+                  type="button"
+                  disabled={offcutLines.length === 0}
+                  onClick={copyOffcuts}
+                  title="Copy the usable offcut sizes to the clipboard"
+                >
+                  {copied ? 'Copied' : 'Copy offcut sizes'}
+                </button>
+                <span>Adding appends them to the sheet inventory for the next job.</span>
               </div>
             </>
           ) : (

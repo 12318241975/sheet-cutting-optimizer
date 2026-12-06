@@ -67,16 +67,17 @@ describe('exportPdf', () => {
       expect(el.getAttribute('width')).toBe(`${pages[i].wMm}mm`)
       expect(el.getAttribute('viewBox')).toBe(`0 0 ${pages[i].wMm} ${pages[i].hMm}`)
     })
-    // Summary first, then one page per sheet.
-    expect(pages[0].name).toBe('summary')
+    // No summary page by default: one page per sheet.
+    expect(pages[0].name).toBe('sheet-1')
+    expect(pages.some((p) => p.name === 'summary')).toBe(false)
     expect(pages.filter((p) => /^sheet-\d+$/.test(p.name))).toHaveLength(layout.sheets.length)
     // The off-screen host is removed again.
     expect(document.body.children).toHaveLength(0)
   })
 
-  it('exports only the summary', async () => {
+  it('still exports the summary page when asked for', async () => {
     const { exportPdf } = await import('./pdf')
-    await exportPdf(layout, ctx, { sheets: false })
+    await exportPdf(layout, ctx, { summary: true, sheets: false })
     expect(calls.svg).toHaveLength(1)
     expect(calls.ctor).toEqual([expect.objectContaining({ format: [210, 297], orientation: 'portrait' })])
   })

@@ -68,26 +68,11 @@ export function SheetView({
             onPointerEnter={() => onHoverPiece?.(p.pieceId)}
             onPointerLeave={() => onHoverPiece?.(null)}
           >
-            <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={style?.color ?? '#ccc'} />
+            <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={style?.color ?? '#5a6572'} />
             {t.fontSize > 0 && (
-              <>
-                <text
-                  x={p.x + p.w / 2}
-                  y={p.y + p.h / 2 - t.fontSize * 0.55}
-                  fontSize={t.fontSize}
-                  className="piece-label"
-                >
-                  {t.label}
-                </text>
-                <text
-                  x={p.x + p.w / 2}
-                  y={p.y + p.h / 2 + t.fontSize * 0.65}
-                  fontSize={t.fontSize * 0.9}
-                  className="piece-dims"
-                >
-                  {t.dims}
-                </text>
-              </>
+              <text x={p.x + p.w / 2} y={p.y + p.h / 2} fontSize={t.fontSize} className="piece-label">
+                {t.label}
+              </text>
             )}
             <title>
               {piece?.label ? `${piece.label}: ` : ''}

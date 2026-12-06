@@ -11,7 +11,7 @@ const SHORTCUTS: [keys: string, what: string][] = [
   ['Drag', 'Move a piece (snaps to edges and neighbours, kerf applied)'],
   ['R / double-click', 'Rotate the selected piece 90°'],
   ['Shift / Ctrl + click', 'Add a piece to the selection'],
-  ['Shift + drag', 'Select pieces in a box'],
+  ['Shift + drag', 'Select pieces in a box (also when starting on a piece)'],
   ['Arrows (Shift)', 'Nudge 1 mm (10 mm)'],
   ['Delete / Backspace', 'Send selected pieces to the Unplaced tray'],
   ['L', 'Lock or unlock the selected pieces'],

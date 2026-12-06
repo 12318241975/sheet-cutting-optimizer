@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { allJobs, benchmark, piece, sheet } from '../../tests/fixtures/jobs'
+import { allJobs, benchmark, piece, randomJob, randomJobs, sheet } from '../../tests/fixtures/jobs'
 import { validateLayout } from '../../tests/validator'
-import { DEFAULT_SETTINGS, type Piece, type Settings } from '../types'
+import { DEFAULT_SETTINGS, type Layout, type Piece, type Settings } from '../types'
 import { mmToLen } from '../units'
 import {
   ALL_SORTS,
-  layoutSignature,
+  isNearDuplicate,
+  movedShare,
   planRuns,
   runCandidates,
   runPortfolio,
   runSolveJob,
   selectOptions,
+  toCandidate,
   type SolveMessage,
 } from './portfolio'
 import { guillotinePacker } from './guillotine'
@@ -91,8 +93,12 @@ describe('runPortfolio on the benchmark and 20 random jobs', () => {
         expect(o.layout.score).toBeDefined()
         expect(o.stats.sheetsUsed).toBe(o.layout.sheets.length)
       }
-      const sigs = res.options.map((o) => layoutSignature(o.layout))
-      expect(new Set(sigs).size).toBe(sigs.length)
+      for (let i = 0; i < res.options.length; i++)
+        for (let j = i + 1; j < res.options.length; j++)
+          expect(isNearDuplicate(res.options[i].layout, res.options[j].layout)).toBe(false)
+      // Every option places as many pieces as the best one.
+      for (const o of res.options)
+        expect(o.layout.unplaced.length).toBe(res.options[0].layout.unplaced.length)
       // Sorted best first, and the first is labelled.
       for (let i = 1; i < res.options.length; i++)
         expect(res.options[i - 1].layout.score!.total).toBeGreaterThanOrEqual(
@@ -135,12 +141,127 @@ describe('runPortfolio on the benchmark and 20 random jobs', () => {
   })
 })
 
+/** Root cut direction of every sheet, sorted with its stock id. */
+const rootDirs = (l: Layout) =>
+  l.sheets
+    .map((s) => `${s.stockId}:${s.cutTree?.kind === 'split' ? s.cutTree.dir : '-'}`)
+    .sort()
+    .join(',')
+
+/** Share of placements (stock, piece, position, size) of `a` with no match in `b`. */
+function absMovedShare(a: Layout, b: Layout): number {
+  const keys = (l: Layout) =>
+    l.sheets.flatMap((s) => s.placements.map((p) => `${s.stockId}|${p.pieceId}|${p.x}|${p.y}|${p.w}|${p.h}`))
+  const left = new Map<string, number>()
+  for (const k of keys(b)) left.set(k, (left.get(k) ?? 0) + 1)
+  const ka = keys(a)
+  let same = 0
+  for (const k of ka) {
+    const n = left.get(k) ?? 0
+    if (n > 0) {
+      same++
+      left.set(k, n - 1)
+    }
+  }
+  return ka.length > 0 ? 1 - same / ka.length : 0
+}
+
+/** Options differ visibly: another first-cut direction, or ≥ 30% of pieces elsewhere. */
+function expectVisiblyDistinct(layouts: Layout[]) {
+  for (let i = 0; i < layouts.length; i++)
+    for (let j = i + 1; j < layouts.length; j++) {
+      const a = layouts[i]
+      const b = layouts[j]
+      const visible = rootDirs(a) !== rootDirs(b) || Math.max(absMovedShare(a, b), absMovedShare(b, a)) >= 0.3
+      expect(visible, `options ${i + 1} and ${j + 1} are near-copies`).toBe(true)
+    }
+}
+
+const exampleJob = {
+  pieces: [piece('p1', 600, 400, 4), piece('p2', 300, 300, 10), piece('p3', 150, 75, 24)],
+  stock: [sheet('s1', 1220, 2440, 3), sheet('s2', 1000, 2000, null)],
+  settings: { ...DEFAULT_SETTINGS, kerf: mmToLen(3) },
+}
+
 describe('near-duplicates and selection', () => {
-  it('candidates have unique signatures (near-duplicates dropped)', () => {
+  it('no two candidates are near-duplicates (they are dropped)', () => {
     const cands = runCandidates(mixed50, stock, settings)
-    const sigs = cands.map((c) => c.signature)
-    expect(new Set(sigs).size).toBe(sigs.length)
+    for (let i = 0; i < cands.length; i++)
+      for (let j = i + 1; j < cands.length; j++)
+        expect(isNearDuplicate(cands[i].layout, cands[j].layout)).toBe(false)
     expect(cands.length).toBeLessThan(planRuns(mixed50, settings, [stripPacker, guillotinePacker]).length)
+  })
+
+  it('a copy with one more cut and 0.02 points more utilization is a near-duplicate', () => {
+    const [c] = runCandidates(benchmark.pieces, benchmark.stock, benchmark.settings)
+    const bd = c.details.breakdown
+    // 84.49% vs 84.51% used to land in different 1% buckets.
+    const copy = {
+      ...c,
+      signature: 'copy',
+      layout: {
+        ...c.layout,
+        score: { ...bd, cutCount: bd.cutCount + 1, utilization: bd.utilization + 0.0002 },
+      },
+      details: {
+        ...c.details,
+        breakdown: {
+          ...bd,
+          cutCount: bd.cutCount + 1,
+          utilization: bd.utilization + 0.0002,
+          total: bd.total - 1e-4,
+        },
+      },
+    }
+    expect(isNearDuplicate(c.layout, copy.layout)).toBe(true)
+    expect(selectOptions([c, copy], { ...benchmark.settings, optionsShown: 3 }).length).toBe(1)
+  })
+
+  it('the same strips in another order, or the same layout with sheets swapped, are near-duplicates', () => {
+    const { pieces, stock: st, settings: s } = benchmark
+    const pack = (sort: 'area' | 'longest-side') =>
+      toCandidate(
+        stripPacker.pack(pieces, st, { ...s, sort, blockGrouping: true, allowRotation: false }),
+        pieces,
+        st,
+        s,
+      ).layout
+    const a = pack('area')
+    const b = pack('longest-side')
+    expect(rootDirs(a)).toBe(rootDirs(b))
+    // Different absolute positions, but the same strips.
+    expect(absMovedShare(a, b)).toBeGreaterThan(0.3)
+    expect(movedShare(a, b)).toBe(0)
+    expect(isNearDuplicate(a, b)).toBe(true)
+    const swapped = { ...a, sheets: [...a.sheets].reverse() }
+    expect(movedShare(a, swapped)).toBe(0)
+  })
+
+  it('fills slots only with options that place the most pieces (random-1003, 6 options)', () => {
+    const job = randomJobs[3]
+    const res = runPortfolio(job.pieces, job.stock, { ...job.settings, optionsShown: 6 })
+    const best = res.options[0].layout.unplaced.length
+    for (const o of res.options) expect(o.layout.unplaced.length).toBe(best)
+  })
+
+  it('the top option is within 1 point of the best utilization (mixed stock, seed 1304)', () => {
+    const job = randomJob(1304)
+    const cands = runCandidates(job.pieces, job.stock, job.settings)
+    const pool = cands.filter((c) => c.details.unplaced === cands[0].details.unplaced)
+    const maxU = Math.max(...pool.map((c) => c.details.breakdown.utilization))
+    expect(cands[0].details.breakdown.utilization).toBeGreaterThanOrEqual(maxU - 0.01)
+  })
+
+  it('the 3 benchmark options differ visibly', () => {
+    const res = runPortfolio(benchmark.pieces, benchmark.stock, benchmark.settings)
+    expect(res.options.length).toBe(3)
+    expectVisiblyDistinct(res.options.map((o) => o.layout))
+  })
+
+  it('the example job options differ visibly', () => {
+    const res = runPortfolio(exampleJob.pieces, exampleJob.stock, exampleJob.settings)
+    expect(res.options.length).toBeGreaterThan(1)
+    expectVisiblyDistinct(res.options.map((o) => o.layout))
   })
 
   it('options place every piece when that is possible', () => {

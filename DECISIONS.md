@@ -166,3 +166,46 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Re-solve the rest** (`src/solver/resolve.ts`). Locked pieces stay exactly in place. On a sheet whose locked pieces are guillotine-cuttable, each free panel of that tree is filled (largest first) and grafted into the tree, so the sheet stays guillotine-cuttable. Otherwise the free space is split into disjoint rectangles and the sheet has no tree. Sheets left empty are dropped. Leftover pieces go onto new sheets within the remaining inventory. Guillotine and strip fills × grouping × sorts are tried, and the best score wins. The result is applied to the editor as one undo step.
 - **Offcuts back into inventory.** The open question (automatic or not) is unanswered, so this is an explicit button. "Add N usable offcuts to inventory" appends the current layout's usable offcuts to the sheet inventory, grouped by size, as `W x H x n` lines (long side first). Nothing happens automatically.
 - **Shortcuts.** Ctrl+Enter solve, Ctrl+S save project, Ctrl+O load project, Ctrl+P export PDF (replaces the browser's print), and `?` (not while typing) opens the shortcuts list; a "?" button in the header opens it too. App shortcuts click the export panel's own buttons, so disabled states and status messages stay consistent.
+
+## Wave 2 review fixes
+
+- **Scoring: utilization dominates.** `total = wU·U + k·T − 1000·unplaced`, where T is the weighted tie-breaker sum and k = 0.01·wU / Σ|tie-breaker weights|. Together the tie-breakers move the total by at most 1 point of utilization, so a layout more than 1 point fuller always ranks higher. This replaces "at most 0.3". Stop/plunge cuts count as a share of all cuts. S (sheets used) is only a tie-breaker. Cards show points to 4 decimals.
+- **Near-duplicates:** same sheet assignment, U within 1 point, cuts within ±10 %, and under 30 % of pieces moved. "Moved" ignores strip order, sheet order and cut-plan-only differences.
+- **Option filling** uses only candidates that place the most pieces and are visibly different (≥ 30 % moved) from every chosen option. A different algorithm or first-cut direction is preferred. Fewer cards are shown if there aren't enough.
+- **Edits per option.** Switching option cards keeps the edits of the option being left; coming back restores them as one undo step on top of that option's solver result. An "improved" result no longer replaces the options once the user has edited or picked a card other than the first.
+- **Loading a project** works everything out before changing any state, never trusts stored cut trees (it rebuilds them from placements), and rejects layouts that don't match the saved pieces and stock. "Reset to solver result" after loading returns to the saved solver layout.
+- **Last session** (inputs, result and edits) is saved to localStorage (`sco-session`) as a project file and reopened on the next visit. A corrupt entry is ignored.
+- **Editor:** a move of a piece with an unknown size is refused instead of dropping the piece. Shortcuts keep working after ticking a checkbox (only text fields count as typing).
+
+## User changes (2026-12-05)
+
+- **Cutting sheet = diagram only.** The legend, cut list and offcut tables are no longer printed beside the drawing; the drawing (with its dimension lines and numbered cuts) fills the page at the largest scale that fits. The tables still exist behind `cutList: true` in the export context. The summary page is unchanged.
+- **Cut numbers at the starting end.** Each cut's number sits where the saw enters: the top end of a vertical cut, the left end of a horizontal cut (slid inwards along the cut if numbers would overlap).
+- **Default kerf is 0 mm** (was 3 mm). A kerf saved in the browser from an earlier visit still applies until changed.
+
+## Dark theme (2026-12-05)
+
+- The website uses a dark theme (`color-scheme: dark`, page #12161c, panels #1b2028, text #e4e7eb, accent blue #5b8def). Colours were remapped one-for-one from the light palette, so every state (error, warning, selected, locked) keeps its meaning. The board colour and piece colours in the editor are unchanged so the sheet looks like the real board.
+- Exported PDFs and PNGs stay black on white: they are standalone SVG strings and don't use the app's CSS.
+
+## Printed cutting sheets (simplified)
+
+- **No cut numbers, one line weight.** Cuts are drawn as plain lines, all the same weight; full / stop / plunge cuts still differ by solid / dashed / dotted.
+- **Cut position marks on the nearer side.** A vertical cut's position is marked above the sheet if its cut line is nearer the top edge, otherwise below; a horizontal cut's on the left or right the same way. Values are always measured from the sheet's left (V) or top (H) edge, and the footer says so. Each side lays out (staggers / drops) its own marks; the overall width and height stay on the top and left.
+- **Piece legend instead of sizes on pieces.** Pieces show only their letter; a legend on each sheet page lists letter, size, quantity on this sheet and label. It goes beside or under the drawing, whichever keeps the larger scale (beside on landscape pages, under on portrait on a tie). It is always printed; the cut list / offcut tables stay behind `cutList: true`.
+- **No summary page.** PDF and PNG exports contain only the cutting sheets; the "Summary PDF" button is gone. `summarySvg` and `exportPages(..., { summary: true })` remain for code that asks for it.
+- **Printed pages stay black on white.** They are standalone SVG strings with presentation attributes only, so the dark website theme does not affect them.
+
+## Editor legend (2026-12-05)
+
+- The editor draws only each piece's letter (larger, dark on the piece colour). Sizes are no longer printed on pieces or offcuts; an offcut's size shows on hover.
+- A legend at the top of the editor sidebar lists every piece size: colour swatch, letter, label, size in mm, and placed / required (red when short).
+- Hovering a piece in the editor no longer highlights every piece of the same size (the letters make that clear; the highlight was distracting).
+
+## Inputs and offcuts (2026-12-05)
+
+- Pieces and sheet inventory boxes start empty (the grey placeholder hint remains). Default improvement time is 3000 ms.
+- Saved browser state moved to version 2: the old example text, the 3 mm kerf and the 2000 ms improvement time are cleared only if untouched; anything the user changed is kept. The last-session key became `sco-session-v2`, so a session saved by an older version is not reopened.
+- "Copy offcut sizes" next to "Add usable offcuts to inventory" copies the same `WxHxQty` lines that "Add" appends (e.g. `600x400x2`), so they paste straight into the sheet inventory (falls back to a prompt to copy by hand).
+- The cutting-sheet footer no longer prints the "Print at 100 %" / kerf line; only the note on how cut positions are measured remains. The header's scale bar still lets the drawing be checked.
+- Holding Shift puts the editor in box-select mode: the cursor is a crosshair everywhere and a Shift-drag starting on a piece draws a selection box instead of moving the piece. Shift-click (no drag) on a piece still adds or removes it; Ctrl-click also toggles and still drags.

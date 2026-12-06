@@ -199,7 +199,7 @@ export const DEFAULT_WEIGHTS: ScoreWeights = {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  kerf: 3 * UNITS_PER_MM,
+  kerf: 0,
   edgeTrim: 0,
   allowRotation: true,
   thickness: null,
@@ -211,5 +211,5 @@ export const DEFAULT_SETTINGS: Settings = {
   minStopCut: 50 * UNITS_PER_MM,
   minOffcut: { w: 50 * UNITS_PER_MM, h: 50 * UNITS_PER_MM },
   weights: DEFAULT_WEIGHTS,
-  improveMs: 2000,
+  improveMs: 3000,
 }

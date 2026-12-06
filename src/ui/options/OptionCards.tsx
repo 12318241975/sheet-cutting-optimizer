@@ -24,7 +24,7 @@ export interface OptionCardsProps {
 
 const MAX_THUMBS = 6
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
-const signed = (x: number) => (x < 0 ? `−${(-x).toFixed(3)}` : `+${x.toFixed(3)}`)
+const signed = (x: number) => (x < 0 ? `−${(-x).toFixed(4)}` : `+${x.toFixed(4)}`)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function OptionCards({ options, selectedIndex, onSelect, pieces, settings }: OptionCardsProps) {
@@ -108,7 +108,7 @@ export function OptionCards({ options, selectedIndex, onSelect, pieces, settings
             {s && (
               <details className="option-score">
                 <summary>
-                  Score <strong>{s.total.toFixed(3)}</strong>
+                  Score <strong>{s.total.toFixed(4)}</strong>
                 </summary>
                 <ScoreTable option={o} settings={settings} />
               </details>
@@ -160,7 +160,7 @@ function ScoreTable({ option, settings }: { option: PortfolioOption; settings: S
         <tr>
           <th scope="row">Total</th>
           <td />
-          <td>{s.total.toFixed(3)}</td>
+          <td>{s.total.toFixed(4)}</td>
         </tr>
       </tfoot>
     </table>
@@ -198,7 +198,7 @@ function SheetThumb({
           y={p.y}
           width={p.w}
           height={p.h}
-          fill={styles.get(p.pieceId)?.color ?? '#ccc'}
+          fill={styles.get(p.pieceId)?.color ?? '#5a6572'}
         />
       ))}
       <rect className="thumb-outline" x={0} y={0} width={sheet.w} height={sheet.h} />

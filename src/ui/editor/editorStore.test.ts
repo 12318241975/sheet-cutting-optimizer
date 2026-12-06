@@ -276,3 +276,30 @@ describe('validity', () => {
     expect(store.getState().issues.size).toBeGreaterThan(0)
   })
 })
+
+describe('review fixes', () => {
+  it('never loses a piece whose size is unknown when it is moved between sheets', async () => {
+    const { applyMoves } = await import('./edit')
+    const { stripPacker } = await import('../../solver/strip')
+    const { benchmark } = await import('../../../tests/fixtures/jobs')
+    const layout = stripPacker.pack(benchmark.pieces, benchmark.stock, {
+      ...benchmark.settings,
+      sort: 'area',
+    })
+    const ghost = { ...layout.sheets[0].placements[0], uid: 'zz#0', pieceId: 'zz' }
+    const withGhost = {
+      ...layout,
+      sheets: layout.sheets.map((s, i) => (i === 0 ? { ...s, placements: [...s.placements, ghost] } : s)),
+    }
+    const pieces = new Map(benchmark.pieces.map((p) => [p.id, p]))
+    const moved = applyMoves(
+      withGhost,
+      [{ uid: 'zz#0', to: { sheetId: layout.sheets[1].id, x: 0, y: 0, rotated: false } }],
+      pieces,
+      benchmark.settings,
+    )
+    const count = (l: typeof layout) =>
+      l.sheets.reduce((n, s) => n + s.placements.length, 0) + l.unplaced.length
+    expect(count(moved)).toBe(count(withGhost))
+  })
+})

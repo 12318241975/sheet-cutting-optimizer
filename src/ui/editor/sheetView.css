@@ -17,13 +17,13 @@
 
 .sheet-view .sheet-outline {
   fill: none;
-  stroke: #1f2933;
+  stroke: #e4e7eb;
   stroke-width: 8;
   vector-effect: non-scaling-stroke;
 }
 
 .sheet-view .piece rect {
-  stroke: #1f2933;
+  stroke: #e4e7eb;
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
@@ -38,13 +38,14 @@
   dominant-baseline: middle;
   font-family: system-ui, sans-serif;
   pointer-events: none;
-  fill: #1f2933;
+  fill: #e4e7eb;
 }
 
 .sheet-view .piece-label {
-  font-weight: 600;
+  font-weight: 700;
+  fill: #12161c;
 }
 
 .sheet-view .leftover-label {
-  fill: #52606d;
+  fill: #a9b4bf;
 }

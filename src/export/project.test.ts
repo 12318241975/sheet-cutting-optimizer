@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { benchmark } from '../../tests/fixtures/jobs'
 import { guillotinePacker } from '../solver/guillotine'
-import { DEFAULT_SETTINGS } from '../types'
-import { parseProject, serializeProject, type ProjectInput } from './project'
+import { DEFAULT_SETTINGS, type Layout } from '../types'
+import { checkProjectLayout, parseProject, serializeProject, type ProjectInput } from './project'
 
 const layout = guillotinePacker.pack(benchmark.pieces, benchmark.stock, {
   ...benchmark.settings,
@@ -38,8 +38,10 @@ describe('project JSON', () => {
     expect(r.project.stockText).toBe(input.stockText)
     expect(r.project.settings).toEqual(input.settings)
     expect(r.project.rotationOverrides).toEqual(input.rotationOverrides)
-    expect(r.project.layout).toEqual(layout)
-    expect(r.project.solverLayout).toEqual(layout)
+    // Stored cut trees are discarded on load: the app rebuilds them.
+    const noTrees = { ...layout, sheets: layout.sheets.map((s) => ({ ...s, cutTree: null })) }
+    expect(r.project.layout).toEqual(noTrees)
+    expect(r.project.solverLayout).toEqual(noTrees)
   })
 
   it('round-trips without layouts and fills missing settings with defaults', () => {
@@ -97,9 +99,6 @@ describe('project JSON', () => {
     }
     l.sheets[0].placements[2].x = 'left'
     expect(bad({ ...d, layout: l })).toMatch(/sheet 1, piece 3: "x"/)
-    const l2 = structuredClone(layout) as unknown as { sheets: { cutTree: { kind: string } }[] }
-    l2.sheets[0].cutTree.kind = 'blob'
-    expect(bad({ ...d, layout: l2 })).toMatch(/cut tree/)
     expect(bad({ ...d, layout: { sheets: 'none' } })).toMatch(/layout.sheets/)
     expect(bad({ ...d, layout: { ...layout, algorithm: 'magic' } })).toMatch(/algorithm/)
   })
@@ -123,8 +122,174 @@ describe('project JSON', () => {
     )
     const json = JSON.stringify({ ...d, layout: null }).replace('"layout":null', `"layout":${layoutJson}`)
     const r = parseProject(json)
-    // Either it parses, or it fails with a message; it never throws.
-    if (r.ok) expect(r.project.layout!.sheets[0].cutTree!.kind).toBe('split')
-    else expect(r.error).toMatch(/project file/i)
+    // The stored tree is never trusted: it is dropped, so nothing recurses into it later.
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.project.layout!.sheets[0].cutTree).toBeNull()
+  })
+
+  it('ignores a damaged stored cut tree', () => {
+    const l = structuredClone(layout) as unknown as { sheets: { cutTree: unknown }[] }
+    l.sheets[0].cutTree = { kind: 'blob' }
+    l.sheets[1].cutTree = 'garbage'
+    const r = parseProject(JSON.stringify({ ...valid(), layout: l }))
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.project.layout!.sheets.every((s) => s.cutTree === null)).toBe(true)
+  })
+
+  it('rejects settings outside the Settings panel ranges', () => {
+    const cases: [Record<string, unknown>, RegExp][] = [
+      [{ kerf: 1001 }, /kerf.*0.*100 mm/],
+      [{ kerf: -1 }, /kerf/],
+      [{ edgeTrim: 10001 }, /edgeTrim.*1000 mm/],
+      [{ edgeTrim: 1.5 }, /edgeTrim/],
+      [{ thickness: 0 }, /thickness/],
+      [{ thickness: 10001 }, /thickness.*1000 mm/],
+      [{ thickness: 12.5 }, /thickness/],
+      [{ minStopCut: 0 }, /minStopCut/],
+      [{ minStopCut: 100001 }, /minStopCut/],
+      [{ minOffcut: { w: -1 } }, /minOffcut/],
+      [{ minOffcut: { h: 100001 } }, /minOffcut/],
+      [{ minOffcut: { w: 2.5 } }, /minOffcut/],
+      [{ weights: { utilization: -0.5 } }, /weights.*utilization/],
+      [{ weights: { cutCount: 101 } }, /weights.*cutCount/],
+      [{ improveMs: 60001 }, /improveMs/],
+      [{ improveMs: 10.5 }, /improveMs/],
+      [{ improveMs: -1 }, /improveMs/],
+      [{ optionsShown: 0 }, /optionsShown/],
+      [{ optionsShown: 7 }, /optionsShown/],
+      [{ optionsShown: 2.5 }, /optionsShown/],
+      [{ partialCuts: 'sometimes' }, /partialCuts/],
+      [{ sort: 'random' }, /sort/],
+      [{ allowRotation: 'yes' }, /allowRotation/],
+    ]
+    for (const [settings, re] of cases)
+      expect(bad({ ...valid(), settings }), JSON.stringify(settings)).toMatch(re)
+    // Edges of the ranges are fine.
+    const edges = {
+      kerf: 1000,
+      edgeTrim: 10000,
+      thickness: 10000,
+      minStopCut: 100000,
+      minOffcut: { w: 0, h: 100000 },
+      weights: { ...DEFAULT_SETTINGS.weights, utilization: 100, cutCount: 0 },
+      improveMs: 60000,
+      optionsShown: 6,
+    }
+    const r = parseProject(JSON.stringify({ ...valid(), settings: edges }))
+    expect(r.ok).toBe(true)
+    expect(
+      parseProject(
+        JSON.stringify({ ...valid(), settings: { thickness: null, optionsShown: 1, improveMs: 0 } }),
+      ).ok,
+    ).toBe(true)
+  })
+
+  it('rejects sheets larger than the parser accepts', () => {
+    const l = structuredClone(layout)
+    l.sheets[0].w = 100001
+    expect(bad({ ...valid(), layout: l })).toMatch(/sheet 1.*"w".*10000 mm/)
+  })
+
+  it('still ignores __proto__ keys', () => {
+    const json =
+      '{"app":"sheet-cutting-optimizer","version":1,"piecesText":"","stockText":"",' +
+      '"settings":{"__proto__":{"polluted":true},"kerf":20,"minOffcut":{"__proto__":{"polluted":true},"w":10}},' +
+      '"rotationOverrides":{"__proto__":true,"a|":false}}'
+    const r = parseProject(json)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.project.settings.kerf).toBe(20)
+    expect(r.project.settings.minOffcut.w).toBe(10)
+    expect(Object.keys(r.project.settings)).not.toContain('__proto__')
+    expect(Object.keys(r.project.settings.minOffcut)).not.toContain('__proto__')
+    expect(Object.getPrototypeOf(r.project.settings)).toBe(Object.prototype)
+    expect(r.project.rotationOverrides).toEqual({ 'a|': false })
+    expect(Object.getPrototypeOf(r.project.rotationOverrides)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+})
+
+describe('checkProjectLayout', () => {
+  const pieces = benchmark.pieces
+  const stock = benchmark.stock
+  const clone = (): Layout => structuredClone(layout)
+  const check = (l: Layout) => checkProjectLayout(l, pieces, stock)
+
+  it('accepts the layout of the job it was solved for', () => {
+    expect(check(layout)).toBeNull()
+    expect(check({ ...clone(), unplaced: [{ uid: 'p1#5', pieceId: 'p1' }] })).toMatch(/p1#5/)
+  })
+
+  it('rejects unknown piece ids', () => {
+    const l = clone()
+    l.sheets[0].placements[0].pieceId = 'zz'
+    l.sheets[0].placements[0].uid = 'zz#0'
+    expect(check(l)).toMatch(/unknown piece "zz"/)
+    const l2 = clone()
+    l2.unplaced.push({ uid: 'q#0', pieceId: 'q' })
+    expect(check(l2)).toMatch(/unknown piece "q"/)
+  })
+
+  it('rejects duplicated uids, across sheets and unplaced', () => {
+    const l = clone()
+    const p = l.sheets[0].placements[0]
+    l.sheets[1].placements.push({ ...p })
+    expect(check(l)).toMatch(new RegExp(`"${p.uid}".*more than once`))
+    const l2 = clone()
+    l2.unplaced.push({ uid: p.uid, pieceId: p.pieceId })
+    expect(check(l2)).toMatch(/more than once/)
+  })
+
+  it('rejects malformed or out-of-range uids', () => {
+    const l = clone()
+    const p = l.sheets[0].placements[0]
+    p.uid = `${p.pieceId}-x`
+    expect(check(l)).toMatch(/not a valid piece id/)
+    const qty = pieces.find((x) => x.id === p.pieceId)!.quantity
+    p.uid = `${p.pieceId}#${qty}`
+    expect(check(l)).toMatch(/not a valid piece id/)
+    p.uid = `${p.pieceId}#01`
+    expect(check(l)).toMatch(/not a valid piece id/)
+    const q = l.sheets[0].placements[1]
+    p.uid = `${q.pieceId === p.pieceId ? 'p9' : q.pieceId}#0`
+    expect(check(l)).toMatch(/not a valid piece id|unknown/)
+  })
+
+  it('rejects more instances than the quantity', () => {
+    // Fewer pieces in the job than the layout uses.
+    const fewer = pieces.map((p) => (p.id === 'p1' ? { ...p, quantity: 2 } : p))
+    expect(checkProjectLayout(layout, fewer, stock)).toMatch(/p1/)
+  })
+
+  it('rejects unknown stock and sheet sizes that differ from the stock', () => {
+    const l = clone()
+    l.sheets[0].stockId = 'nope'
+    expect(check(l)).toMatch(/unknown sheet stock "nope"/)
+    const l2 = clone()
+    l2.sheets[0].w += 10
+    expect(check(l2)).toMatch(/sheet 1.*size/i)
+    const one = [{ ...stock[0], quantity: 1 }]
+    expect(checkProjectLayout(layout, pieces, one)).toMatch(/more sheets/)
+  })
+
+  it('rejects placements whose size does not match the piece', () => {
+    const l = clone()
+    const p = l.sheets[0].placements[0]
+    p.w += 10
+    expect(check(l)).toMatch(/size/)
+    // Rotated is fine.
+    const l2 = clone()
+    const q = l2.sheets[0].placements[0]
+    ;[q.w, q.h] = [q.h, q.w]
+    q.rotated = !q.rotated
+    expect(check(l2)).toBeNull()
+  })
+
+  it('rejects non-integer or non-finite coordinates', () => {
+    for (const bad of [1.5, NaN, Infinity]) {
+      const l = clone()
+      l.sheets[0].placements[0].x = bad
+      expect(check(l)).toMatch(/whole number/)
+    }
   })
 })

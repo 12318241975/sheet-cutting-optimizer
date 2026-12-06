@@ -17,8 +17,8 @@ export default defineConfig({
         name: 'Sheet Cutting Optimizer',
         short_name: 'Sheet Cutter',
         description: 'Plan guillotine cuts of MDF pieces from stock sheets.',
-        theme_color: '#1f2933',
-        background_color: '#ffffff',
+        theme_color: '#12161c',
+        background_color: '#12161c',
         display: 'standalone',
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },

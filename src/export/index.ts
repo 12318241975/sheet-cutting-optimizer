@@ -19,6 +19,7 @@ export {
 export { summarySvg, type SummaryContext } from './summarySvg'
 export { exportPages, fileStem, type ExportContext, type ExportPage, type ExportPageOptions } from './pages'
 export {
+  checkProjectLayout,
   parseProject,
   serializeProject,
   PROJECT_VERSION,

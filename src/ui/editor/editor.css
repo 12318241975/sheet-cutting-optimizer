@@ -16,8 +16,8 @@
 }
 
 .editor-toolbar button[aria-pressed='true'] {
-  background: #1f2933;
-  color: #fff;
+  background: #e4e7eb;
+  color: #1b2028;
 }
 
 .zoom-level {
@@ -28,17 +28,17 @@
 }
 
 .editor-stats .ok {
-  color: #2f855a;
+  color: #5fd08f;
 }
 
 .editor-stats .bad {
-  color: #c62828;
+  color: #ff6b6b;
 }
 
 .editor-stats small {
   font-weight: 400;
   font-size: 0.8rem;
-  color: #52606d;
+  color: #a9b4bf;
 }
 
 .editor-banner {
@@ -53,28 +53,28 @@
 }
 
 .editor-banner.error {
-  border: 1px solid #f0b4b4;
-  background: #fdf2f2;
-  color: #8a1c1c;
+  border: 1px solid #7a3438;
+  background: #3a1d1f;
+  color: #ffb0b0;
 }
 
 .editor-banner.warning {
-  border: 1px solid #f3d38a;
-  background: #fffbea;
-  color: #7a4b00;
+  border: 1px solid #7a6326;
+  background: #3a3117;
+  color: #f3cf7a;
 }
 
 .editor-banner.info {
-  border: 1px solid #b6d4f2;
-  background: #f0f7ff;
-  color: #1c4f82;
+  border: 1px solid #34557a;
+  background: #1a2a3d;
+  color: #8cc2f5;
 }
 
 .editor-notice {
   min-height: 1.3em;
   margin: 0 0 8px;
   font-size: 0.85rem;
-  color: #7a4b00;
+  color: #f3cf7a;
 }
 
 .editor-main {
@@ -89,16 +89,17 @@
   height: 70vh;
   min-height: 320px;
   overflow: auto;
-  border: 1px solid #e4e7eb;
+  border: 1px solid #2f3843;
   border-radius: 8px;
-  background: #f5f7fa;
+  background: #232a33;
   touch-action: none;
   cursor: grab;
   user-select: none;
 }
 
 .editor-canvas.box-mode,
-.editor-canvas.box-mode .sheet-bg {
+.editor-canvas.box-mode .sheet-bg,
+.editor-canvas.box-mode .editor-sheet .piece {
   cursor: crosshair;
 }
 
@@ -132,7 +133,7 @@
   border: none;
   background: none;
   padding: 0;
-  color: #1c4f82;
+  color: #8cc2f5;
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
@@ -162,13 +163,13 @@
 }
 
 .editor-sheet .piece:focus-visible > rect:first-child {
-  stroke: #2b6cb0;
+  stroke: #63a4e8;
   stroke-width: 3;
   stroke-dasharray: 4 2;
 }
 
 .editor-sheet .piece.selected > rect:first-child {
-  stroke: #2b6cb0;
+  stroke: #63a4e8;
   stroke-width: 3;
 }
 
@@ -178,7 +179,7 @@
 }
 
 .editor-sheet .piece.invalid > rect:first-child {
-  stroke: #c62828;
+  stroke: #ff6b6b;
   stroke-width: 3;
 }
 
@@ -193,7 +194,7 @@
 
 .editor-sheet .lock-mark {
   font-weight: 700;
-  fill: #1f2933;
+  fill: #e4e7eb;
 }
 
 .editor-sheet .drag-preview {
@@ -202,19 +203,19 @@
 }
 
 .editor-sheet .drag-preview rect {
-  stroke: #2f855a;
+  stroke: #5fd08f;
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
 
 .editor-sheet .drag-preview.invalid rect {
-  fill: #f8b4b4;
-  stroke: #c62828;
+  fill: #7a3438;
+  stroke: #ff6b6b;
 }
 
 .editor-sheet .select-box {
   fill: rgba(43, 108, 176, 0.12);
-  stroke: #2b6cb0;
+  stroke: #63a4e8;
   stroke-width: 1.5;
   stroke-dasharray: 5 3;
   vector-effect: non-scaling-stroke;
@@ -223,9 +224,9 @@
 
 .editor-tray {
   flex: 0 0 240px;
-  border: 1px solid #e4e7eb;
+  border: 1px solid #2f3843;
   border-radius: 8px;
-  background: #fff;
+  background: #1b2028;
   padding: 10px;
   font-size: 0.85rem;
   max-height: 70vh;
@@ -234,8 +235,8 @@
 }
 
 .editor-tray.drop-target {
-  border-color: #2b6cb0;
-  background: #eef5fc;
+  border-color: #63a4e8;
+  background: #1a2a3d;
 }
 
 .editor-tray h3 {
@@ -254,7 +255,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border: 1px solid #e4e7eb;
+  border: 1px solid #2f3843;
   border-radius: 4px;
   margin-bottom: 4px;
   cursor: grab;
@@ -267,13 +268,13 @@
 }
 
 .tray-item .tray-count {
-  color: #52606d;
+  color: #a9b4bf;
   font-variant-numeric: tabular-nums;
 }
 
 .tray-empty,
 .tray-help {
-  color: #7b8794;
+  color: #8b97a3;
   margin: 0 0 8px;
 }
 
@@ -296,12 +297,12 @@
 
 .drag-ghost div {
   position: absolute;
-  border: 1px solid #1f2933;
+  border: 1px solid #e4e7eb;
   box-sizing: border-box;
 }
 
 .drag-ghost.to-tray div {
-  border-color: #2b6cb0;
+  border-color: #63a4e8;
   opacity: 0.6;
 }
 
@@ -329,7 +330,7 @@
 
 .editor-stats dt {
   font-size: 0.75rem;
-  color: #7b8794;
+  color: #8b97a3;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -343,15 +344,15 @@
 
 .editor-card {
   margin: 0;
-  background: #fff;
-  border: 1px solid #e4e7eb;
+  background: #1b2028;
+  border: 1px solid #2f3843;
   border-radius: 8px;
   padding: 10px;
 }
 
 .editor-card figcaption {
   font-size: 0.85rem;
-  color: #52606d;
+  color: #a9b4bf;
   margin-bottom: 8px;
 }
 
@@ -359,6 +360,47 @@
   display: inline-block;
   width: 10px;
   height: 10px;
-  border: 1px solid #1f2933;
+  border: 1px solid #e4e7eb;
   flex: none;
+}
+
+/* Legend at the top of the sidebar: letter, size, placed/total. */
+.editor-legend {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-legend th {
+  text-align: left;
+  font-weight: 500;
+  color: #8b97a3;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid #2f3843;
+}
+
+.editor-legend td {
+  padding: 4px;
+  border-bottom: 1px solid #232a33;
+  white-space: nowrap;
+}
+
+.editor-legend td:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-legend .legend-label {
+  color: #a9b4bf;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90px;
+}
+
+.editor-legend .legend-short {
+  color: #ff6b6b;
+  font-weight: 600;
 }

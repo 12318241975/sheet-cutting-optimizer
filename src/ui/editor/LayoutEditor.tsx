@@ -18,7 +18,6 @@ import { pieceStyles } from '../../pieceStyle'
 import { layoutStats } from '../../solver/stats'
 import type { Layout, Piece, Rect, Settings, SheetStock } from '../../types'
 import { formatMm } from '../../units'
-import { sizeKey } from './draw'
 import { canRotatePiece, locate, placedSize } from './edit'
 import { EditorSheet, type SheetPreview } from './EditorSheet'
 import { editorStore, useEditor, type EditorStore } from './editorStore'
@@ -29,6 +28,12 @@ import './editor.css'
 export interface LayoutEditorProps {
   /** The solver result to edit. A new object reloads the editor and clears history. */
   initialLayout: Layout
+  /**
+   * An edited version of `initialLayout` to restore on load (a saved project,
+   * or edits made before switching options). Applied as one undo step, so
+   * Undo / Reset return to `initialLayout`.
+   */
+  initialEdited?: Layout | null
   pieces: Piece[]
   stock: SheetStock[]
   settings: Settings
@@ -89,6 +94,8 @@ type Session =
       sheetId: string
       from: Point
       additive: boolean
+      /** Piece under the pointer at the start (Shift-click on it toggles it). */
+      pressed: string | null
     }
 
 interface DragView {
@@ -99,9 +106,13 @@ interface DragView {
   over: { sheetId: string; desired: Point; at: Point; valid: boolean } | 'tray' | null
 }
 
+const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'])
+
+/** True while the user is typing (text fields), so editor keys stay out of the way. */
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false
-  return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)
+  if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true
+  return t instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(t.type)
 }
 
 const closestAttr = (t: EventTarget | null, attr: string): Element | null =>
@@ -109,6 +120,7 @@ const closestAttr = (t: EventTarget | null, attr: string): Element | null =>
 
 export function LayoutEditor({
   initialLayout,
+  initialEdited,
   pieces,
   stock,
   settings,
@@ -121,8 +133,12 @@ export function LayoutEditor({
   useLayoutEffect(() => {
     const st = store.getState()
     const ctx = { pieces, stock, settings }
-    if (st.original !== initialLayout) st.load(initialLayout, ctx)
-    else st.setContext(ctx)
+    if (st.original !== initialLayout) {
+      st.load(initialLayout, ctx)
+      if (initialEdited && initialEdited !== initialLayout) st.commit(initialEdited)
+    } else st.setContext(ctx)
+    // initialEdited is only read when a new initialLayout loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialLayout, pieces, stock, settings, store])
 
   const ready = useEditor((s) => s.original === initialLayout, store)
@@ -149,8 +165,21 @@ export function LayoutEditor({
   const styles = useMemo(() => pieceStyles(pieces), [pieces])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const stats = useMemo(() => (layout ? layoutStats(layout, settings) : null), [layout, settings])
-  const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [boxMode, setBoxMode] = useState(false)
+  // While Shift is held the canvas is in box-select mode (crosshair everywhere).
+  const [shiftHeld, setShiftHeld] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => setShiftHeld(e.shiftKey)
+    const onBlur = () => setShiftHeld(false)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [])
 
   // ---- Zoom ---------------------------------------------------------------
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -392,7 +421,8 @@ export function LayoutEditor({
             .filter((q) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y)
             .map((q) => q.uid)
           str.setSelection(cur.additive ? [...new Set([...str.selection, ...hits])] : hits)
-        } else if (!cur.additive) str.clearSelection()
+        } else if (cur.pressed) str.select(cur.pressed, 'toggle')
+        else if (!cur.additive) str.clearSelection()
         setBox(null)
       } else {
         if (!cur.started) {
@@ -443,7 +473,8 @@ export function LayoutEditor({
     const c = { x: e.clientX, y: e.clientY }
     const pieceEl = closestAttr(e.target, 'data-uid')
     const st = store.getState()
-    if (pieceEl && e.button === 0 && !spaceHeld.current) {
+    // Shift always box-selects, even when it starts on a piece.
+    if (pieceEl && e.button === 0 && !spaceHeld.current && !e.shiftKey) {
       e.preventDefault()
       ;(pieceEl as HTMLElement | SVGElement).focus?.({ preventScroll: true })
       const uid = pieceEl.getAttribute('data-uid')!
@@ -497,6 +528,7 @@ export function LayoutEditor({
         sheetId,
         from,
         additive: e.shiftKey || e.ctrlKey || e.metaKey,
+        pressed: pieceEl?.getAttribute('data-uid') ?? null,
       }
       return
     }
@@ -550,13 +582,6 @@ export function LayoutEditor({
     store
       .getState()
       .select(el.getAttribute('data-uid')!, e.shiftKey || e.ctrlKey || e.metaKey ? 'toggle' : 'replace')
-  }
-
-  const onCanvasPointerOver = (e: ReactPointerEvent) => {
-    if (session.current) return
-    const el = closestAttr(e.target, 'data-piece')
-    const piece = el ? pieceById.get(el.getAttribute('data-piece')!) : undefined
-    setHoverKey(piece ? sizeKey(piece) : null)
   }
 
   // ---- Keyboard shortcuts -------------------------------------------------------
@@ -800,12 +825,10 @@ export function LayoutEditor({
       <div className="editor-main">
         <div
           ref={canvasRef}
-          className={`editor-canvas${boxMode ? ' box-mode' : ''}`}
+          className={`editor-canvas${boxMode || shiftHeld ? ' box-mode' : ''}`}
           onPointerDown={onCanvasPointerDown}
           onDoubleClick={onCanvasDoubleClick}
           onKeyDown={onCanvasKeyDown}
-          onPointerOver={onCanvasPointerOver}
-          onPointerLeave={() => setHoverKey(null)}
         >
           <div className="editor-sheets">
             {layout.sheets.map((sheet, i) => {
@@ -841,7 +864,7 @@ export function LayoutEditor({
                     scale={scale}
                     pieceById={pieceById}
                     styles={styles}
-                    highlightKey={drag ? null : hoverKey}
+                    highlightKey={null}
                     selected={selectedSet}
                     issues={issues}
                     dragging={dragUids}
@@ -861,8 +884,42 @@ export function LayoutEditor({
         <aside
           ref={trayRef}
           className={`editor-tray${drag?.over === 'tray' ? ' drop-target' : ''}`}
-          aria-label="Unplaced pieces"
+          aria-label="Legend and unplaced pieces"
         >
+          <h3>Legend</h3>
+          <table className="editor-legend">
+            <thead>
+              <tr>
+                <th scope="col">Piece</th>
+                <th scope="col">Size (mm)</th>
+                <th scope="col">Placed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pieces.map((p) => {
+                const style = styles.get(p.id)
+                const placed = layout.sheets.reduce(
+                  (n, sh) => n + sh.placements.filter((pl) => pl.pieceId === p.id).length,
+                  0,
+                )
+                return (
+                  <tr key={p.id} data-legend-piece={p.id}>
+                    <td>
+                      <span className="swatch" style={{ background: style?.color }} />
+                      <b>{style?.letter}</b>
+                      {p.label && <span className="legend-label"> {p.label}</span>}
+                    </td>
+                    <td>
+                      {formatMm(p.w)} × {formatMm(p.h)}
+                    </td>
+                    <td className={placed < p.quantity ? 'legend-short' : undefined}>
+                      {placed}/{p.quantity}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
           <h3>Unplaced ({layout.unplaced.length})</h3>
           {layout.unplaced.length === 0 ? (
             <p className="tray-empty">Drag a piece here (or press Delete) to take it off its sheet.</p>

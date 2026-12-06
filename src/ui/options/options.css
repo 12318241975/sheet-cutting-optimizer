@@ -10,13 +10,13 @@
   max-width: 320px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #cbd2d9;
+  border: 1px solid #3c4652;
   border-radius: 8px;
-  background: #fff;
+  background: #1b2028;
 }
 
 .option-card.selected {
-  border-color: #2563eb;
+  border-color: #6b9bff;
   box-shadow: 0 0 0 2px #2563eb33;
 }
 
@@ -36,7 +36,7 @@
 }
 
 .option-main:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid #6b9bff;
   outline-offset: -2px;
 }
 
@@ -54,13 +54,13 @@
   font-size: 0.7rem;
   padding: 1px 6px;
   border-radius: 999px;
-  background: #e4e7eb;
-  color: #323f4b;
+  background: #2f3843;
+  color: #d5dbe1;
 }
 
 .option-badge.primary {
-  background: #2563eb;
-  color: #fff;
+  background: #6b9bff;
+  color: #1b2028;
 }
 
 .option-thumbs {
@@ -76,21 +76,21 @@
 }
 
 .option-thumb .thumb-piece {
-  stroke: #1f2933;
+  stroke: #e4e7eb;
   stroke-width: 0.5;
   vector-effect: non-scaling-stroke;
 }
 
 .option-thumb .thumb-outline {
   fill: none;
-  stroke: #1f2933;
+  stroke: #e4e7eb;
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
 
 .option-more {
   font-size: 0.8rem;
-  color: #616e7c;
+  color: #9aa5b1;
 }
 
 .option-util {
@@ -102,20 +102,20 @@
 .option-facts,
 .option-source {
   font-size: 0.85rem;
-  color: #3e4c59;
+  color: #c7ced6;
 }
 
 .option-source {
-  color: #7b8794;
+  color: #8b97a3;
 }
 
 .option-unplaced {
-  color: #b42318;
+  color: #ff7a6b;
   font-weight: 600;
 }
 
 .option-score {
-  border-top: 1px solid #e4e7eb;
+  border-top: 1px solid #2f3843;
   padding: 6px 12px 8px;
   font-size: 0.8rem;
 }
@@ -143,14 +143,14 @@
 }
 
 .score-table thead th {
-  color: #7b8794;
+  color: #8b97a3;
   font-size: 0.7rem;
   text-transform: uppercase;
 }
 
 .score-table tfoot th,
 .score-table tfoot td {
-  border-top: 1px solid #cbd2d9;
+  border-top: 1px solid #3c4652;
   font-weight: 600;
 }
 
@@ -160,20 +160,20 @@
   gap: 10px;
   margin: 8px 0;
   font-size: 0.85rem;
-  color: #3e4c59;
+  color: #c7ced6;
 }
 
 .solve-progress-bar {
   flex: 0 0 200px;
   height: 8px;
   border-radius: 4px;
-  background: #e4e7eb;
+  background: #2f3843;
   overflow: hidden;
 }
 
 .solve-progress-fill {
   height: 100%;
-  background: #2563eb;
+  background: #6b9bff;
   transition: width 0.1s linear;
 }
 

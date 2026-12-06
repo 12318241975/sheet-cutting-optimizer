@@ -17,6 +17,11 @@ export interface ExportPanelProps {
   valid: boolean
   /** Why exporting is blocked, shown when `valid` is false. */
   invalidReason?: string
+  /**
+   * Non-blocking note shown in amber above the export buttons, e.g.
+   * "Sheet 2 can't be cut with straight full-length cuts". Exports stay enabled.
+   */
+  warning?: string
   pieces: Piece[]
   stock?: SheetStock[]
   settings: Settings
@@ -62,15 +67,15 @@ export function ExportPanel(props: ExportPanelProps) {
     }
   }
 
-  const exportPdf = (summaryOnly: boolean) =>
-    run(summaryOnly ? 'Summary PDF' : 'Export PDF', async () => {
+  const exportPdf = () =>
+    run('Export PDF', async () => {
       const [{ exportPdf }, { downloadBlob }, { fileStem }] = await Promise.all([
         import('./pdf'),
         import('./download'),
         import('./pages'),
       ])
-      const blob = await exportPdf(layout!, ctx(), summaryOnly ? { sheets: false } : {})
-      const name = `${fileStem(projectName)}${summaryOnly ? '-summary' : ''}.pdf`
+      const blob = await exportPdf(layout!, ctx())
+      const name = `${fileStem(projectName)}.pdf`
       downloadBlob(blob, name)
       return `Saved ${name}.`
     })
@@ -123,26 +128,19 @@ export function ExportPanel(props: ExportPanelProps) {
           }}
         />
       </label>
+      {props.warning && <p className="export-warning">{props.warning}</p>}
       <div className="export-buttons" role="group" aria-label="Export cutting plan">
         <button
           type="button"
           data-shortcut="export-pdf"
           disabled={exportDisabled}
           title={blockReason ?? undefined}
-          onClick={() => exportPdf(false)}
+          onClick={exportPdf}
         >
           Export PDF
         </button>
         <button type="button" disabled={exportDisabled} title={blockReason ?? undefined} onClick={exportPngs}>
           Export PNGs
-        </button>
-        <button
-          type="button"
-          disabled={exportDisabled}
-          title={blockReason ?? undefined}
-          onClick={() => exportPdf(true)}
-        >
-          Summary PDF
         </button>
       </div>
       {blockReason && (

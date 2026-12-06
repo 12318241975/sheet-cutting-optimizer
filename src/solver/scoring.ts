@@ -3,17 +3,32 @@
  *
  * Formula (w = settings.weights; every normalised term is in [0, 1]):
  *
- *   total =   w.utilization  · U
- *           + w.sheetsUsed   · S        S = min(1, minSheets ÷ sheetsUsed)
- *           + w.cutCount     · C        C = clamp(2 − cuts ÷ placed pieces, 0, 1)
- *           + w.grouping     · G
- *           + w.offcutQuality· Q
+ *   T     =   w.sheetsUsed     · S      S = min(1, minSheets ÷ sheetsUsed)
+ *           + w.cutCount       · C      C = clamp(2 − cuts ÷ placed pieces, 0, 1)
+ *           + w.grouping       · G
+ *           + w.offcutQuality  · Q
  *           − w.offcutPosition · P
- *           − w.stopCut   · stopCuts
- *           − w.plungeCut · plungeCuts
- *           − UNPLACED_PENALTY · unplaced pieces
+ *           − w.stopCut        · stopCuts ÷ cuts
+ *           − w.plungeCut      · plungeCuts ÷ cuts
+ *
+ *   k     = TIE_BREAK_BAND · w.utilization ÷ (|w.sheetsUsed| + … + |w.plungeCut|)
+ *           (k = 1 when w.utilization is 0: then the tie-breakers are all there is)
+ *
+ *   total = w.utilization · U  +  k · T  −  UNPLACED_PENALTY · unplaced pieces
+ *
+ * Why the scale k: the brief says utilization dominates and the other terms
+ * only break ties between layouts that use material about equally. T can
+ * swing by at most Σ|w| between two layouts, so k·T swings by at most
+ * TIE_BREAK_BAND · w.utilization = one point (0.01) of utilization. Hence a
+ * layout whose U is more than one point higher always has the higher total,
+ * and within about a point the tie-breakers decide, in proportion to their
+ * weights. The weights stay meaningful relative to each other; w.utilization
+ * only scales the whole total. Because the ranking is just "higher total
+ * wins", the total shown on the cards is consistent with the order.
  *
  * - U  placed piece area ÷ full area of the sheets used (edge trim included).
+ *   This is the board actually consumed: a bigger sheet where a smaller one
+ *   would do lowers U, so S (a sheet count) is only a tie-breaker.
  * - minSheets = ceil(area of every input piece ÷ area of the largest sheet),
  *   at least 1: a lower bound on the sheets any layout needs. The largest
  *   sheet comes from `stock` when given, else from the layout's own sheets.
@@ -27,19 +42,24 @@
  *   cut tree's empty panels, or for a non-guillotine sheet a disjoint
  *   decomposition of the free area (see `disjointFreeRects`).
  * - P  share of leftover area in panels that touch no edge of the usable area.
+ * - Stop / plunge cuts enter as a share of all cuts so they stay in [0, 1];
+ *   the breakdown still reports their raw counts.
  * - Unplaced pieces cost UNPLACED_PENALTY (1000) each, far more than every
  *   other term together, so a layout that places fewer pieces never outranks
  *   one that places more.
  *
- * Utilization dominates: with the default weights the tie-breakers together
- * move the total by at most 0.3, while one sheet more or less moves U by
- * far more; between layouts on the same sheets (equal U) they decide.
+ * `contributions` holds each term's points after scaling (they sum to total).
  */
 import { sheetStats } from '../cutTree'
-import type { Layout, Piece, Rect, ScoreBreakdown, Settings, SheetStock } from '../types'
+import type { Layout, Piece, Rect, ScoreBreakdown, ScoreWeights, Settings, SheetStock } from '../types'
 
 /** Total penalty per unplaced piece. */
 export const UNPLACED_PENALTY = 1000
+/**
+ * Utilization difference (as a fraction, 0.01 = one percentage point) inside
+ * which the tie-breakers may decide. Beyond it, higher utilization wins.
+ */
+export const TIE_BREAK_BAND = 0.01
 /** Extra gap (0.1 mm) beyond the kerf that still counts as "adjacent" for grouping. */
 export const ADJACENCY_TOLERANCE = 10
 
@@ -134,15 +154,17 @@ export function scoreDetails(
   const offcutPosition = totalLeft > 0 ? interiorLeft / totalLeft : 0
   const unplaced = layout.unplaced.length
 
+  const k = tieBreakScale(w)
+  const perCut = (n: number) => (n > 0 ? Math.min(1, n / Math.max(1, cutCount)) : 0)
   const contributions: ScoreContributions = {
     utilization: w.utilization * utilization,
-    sheetsUsed: w.sheetsUsed * sheetsScore,
-    cutCount: w.cutCount * cutScore,
-    grouping: w.grouping * grouping,
-    offcutQuality: w.offcutQuality * offcutQuality,
-    offcutPosition: -w.offcutPosition * offcutPosition,
-    stopCuts: -w.stopCut * stopCuts,
-    plungeCuts: -w.plungeCut * plungeCuts,
+    sheetsUsed: k * w.sheetsUsed * sheetsScore,
+    cutCount: k * w.cutCount * cutScore,
+    grouping: k * w.grouping * grouping,
+    offcutQuality: k * w.offcutQuality * offcutQuality,
+    offcutPosition: -k * w.offcutPosition * offcutPosition,
+    stopCuts: -k * w.stopCut * perCut(stopCuts),
+    plungeCuts: -k * w.plungeCut * perCut(plungeCuts),
     unplaced: -UNPLACED_PENALTY * unplaced,
   }
   const total = Object.values(contributions).reduce((a, b) => a + b, 0)
@@ -162,6 +184,26 @@ export function scoreDetails(
     unplaced,
     minSheets,
   }
+}
+
+/**
+ * Scale applied to the tie-breaker terms so that together they can move the
+ * total by at most TIE_BREAK_BAND · w.utilization (see the formula above).
+ * 1 when utilization has no weight (the tie-breakers are then the score), 0
+ * when every tie-breaker weight is 0.
+ */
+export function tieBreakScale(w: ScoreWeights): number {
+  const swing =
+    Math.abs(w.sheetsUsed) +
+    Math.abs(w.cutCount) +
+    Math.abs(w.grouping) +
+    Math.abs(w.offcutQuality) +
+    Math.abs(w.offcutPosition) +
+    Math.abs(w.stopCut) +
+    Math.abs(w.plungeCut)
+  if (swing <= 0) return 0
+  if (w.utilization <= 0) return 1
+  return (TIE_BREAK_BAND * w.utilization) / swing
 }
 
 /**

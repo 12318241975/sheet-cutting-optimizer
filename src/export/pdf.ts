@@ -1,5 +1,6 @@
 /**
- * Multi-page vector PDF: summary first, then one cutting sheet per page.
+ * Multi-page vector PDF: one cutting sheet per page (the job summary page only
+ * when asked for with `summary: true`).
  * jsPDF and svg2pdf.js are loaded on demand (dynamic import) so they stay out
  * of the main bundle. Needs a DOM (DOMParser): browser only.
  */

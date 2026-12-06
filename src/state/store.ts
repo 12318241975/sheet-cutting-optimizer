@@ -25,8 +25,8 @@ export interface InputsState {
 export const useInputs = create<InputsState>()(
   persist(
     (set) => ({
-      piecesText: EXAMPLE_PIECES,
-      stockText: EXAMPLE_STOCK,
+      piecesText: '',
+      stockText: '',
       settings: DEFAULT_SETTINGS,
       rotationOverrides: {},
       projectName: '',
@@ -38,7 +38,23 @@ export const useInputs = create<InputsState>()(
     }),
     {
       name: 'sco-inputs',
-      version: 1,
+      version: 2,
+      // v2: inputs start empty, kerf 0, improvement 3000 ms. Drop the old
+      // example text and untouched old defaults; keep anything the user changed.
+      migrate: (persisted, version) => {
+        const p = { ...((persisted ?? {}) as Partial<InputsState>) }
+        if (version < 2) {
+          if (p.piecesText === EXAMPLE_PIECES) p.piecesText = ''
+          if (p.stockText === EXAMPLE_STOCK) p.stockText = ''
+          if (p.settings) {
+            const st = { ...p.settings }
+            if (st.kerf === 30) st.kerf = 0
+            if (st.improveMs === 2000) st.improveMs = 3000
+            p.settings = st
+          }
+        }
+        return p as InputsState
+      },
       // New settings fields added later fall back to defaults.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<InputsState>

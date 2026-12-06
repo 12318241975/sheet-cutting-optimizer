@@ -46,7 +46,7 @@ export interface NamedBlob {
 }
 
 /**
- * One PNG per page: summary (optional), then each sheet (long cut lists add
+ * One PNG per page: summary (only with `summary: true`), then each sheet (long cut lists add
  * "-p2" pages). File names: `<stem>-summary.png`, `<stem>-sheet-1.png`, …
  */
 export async function exportSheetPngs(

@@ -88,27 +88,12 @@ const PieceShape = memo(function PieceShape({
         issue === 'overlap' ? ', overlaps another piece' : issue === 'outside' ? ', off the sheet' : ''
       }`}
     >
-      <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={style?.color ?? '#ccc'} />
+      <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={style?.color ?? '#5a6572'} />
       {issue && <rect className="invalid-fill" x={p.x} y={p.y} width={p.w} height={p.h} />}
       {t.fontSize > 0 && (
-        <>
-          <text
-            x={p.x + p.w / 2}
-            y={p.y + p.h / 2 - t.fontSize * 0.55}
-            fontSize={t.fontSize}
-            className="piece-label"
-          >
-            {t.label}
-          </text>
-          <text
-            x={p.x + p.w / 2}
-            y={p.y + p.h / 2 + t.fontSize * 0.65}
-            fontSize={t.fontSize * 0.9}
-            className="piece-dims"
-          >
-            {t.dims}
-          </text>
-        </>
+        <text x={p.x + p.w / 2} y={p.y + p.h / 2} fontSize={t.fontSize} className="piece-label">
+          {t.label}
+        </text>
       )}
       {p.locked && (
         <text
@@ -189,7 +174,7 @@ export const EditorSheet = memo(function EditorSheet({
               y={r.y}
               width={r.w}
               height={r.h}
-              fill={styles.get(r.pieceId)?.color ?? '#ccc'}
+              fill={styles.get(r.pieceId)?.color ?? '#5a6572'}
             />
           ))}
         </g>

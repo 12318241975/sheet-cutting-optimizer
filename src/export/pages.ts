@@ -1,5 +1,6 @@
 /**
- * All export pages of a layout (summary + one or more pages per sheet), as
+ * All export pages of a layout (one or more pages per sheet; the job summary
+ * page only on request), as
  * SVG strings with their paper size. Shared by the PDF and PNG exporters.
  */
 import type { Layout, Piece, Settings, SheetStock } from '../types'
@@ -19,7 +20,7 @@ export interface ExportContext {
 }
 
 export interface ExportPageOptions {
-  /** Include the summary page first (default true). */
+  /** Include the job summary page first (default false; nothing in the UI asks for it). */
   summary?: boolean
   /** Include the cutting sheets (default true). */
   sheets?: boolean
@@ -37,7 +38,7 @@ export function exportPages(layout: Layout, ctx: ExportContext, opts: ExportPage
   const date = ctx.date ?? today()
   const paper = ctx.paper ?? 'A4'
   const pages: ExportPage[] = []
-  if (opts.summary ?? true) {
+  if (opts.summary ?? false) {
     const page = paperMm(paper, 'portrait')
     pages.push({
       svg: summarySvg(layout, { ...ctx, date, pageMm: page }),

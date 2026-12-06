@@ -7,7 +7,15 @@ import {
   type Placement,
   type Settings,
 } from '../types'
-import { disjointFreeRects, scoreDetails, scoreLayout, UNPLACED_PENALTY } from './scoring'
+import {
+  disjointFreeRects,
+  scoreDetails,
+  scoreLayout,
+  TIE_BREAK_BAND,
+  tieBreakScale,
+  UNPLACED_PENALTY,
+} from './scoring'
+import { rng } from '../../tests/fixtures/jobs'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, kerf: 0, edgeTrim: 0, minOffcut: { w: 50, h: 50 } }
 
@@ -46,8 +54,9 @@ describe('scoreLayout: each term on hand-made layouts', () => {
     expect(s.offcutPosition).toBe(0)
     expect(s.stopCuts).toBe(0)
     expect(s.plungeCuts).toBe(0)
-    // 0.8 + sheets 0.1·1 + cuts 0.05·1 (1 cut per piece) + 0.05 + 0.05 − 0
-    expect(s.total).toBeCloseTo(1.05)
+    // 0.8 + k·(sheets 0.1·1 + cuts 0.05·1 (1 cut per piece) + 0.05 + 0.05 − 0),
+    // k = 0.01 ÷ (sum of the tie-breaker weights 0.38)
+    expect(s.total).toBeCloseTo(0.8 + (0.01 / 0.38) * 0.25, 9)
   })
 
   it('a hole in the middle is an interior offcut (position penalty 1)', () => {
@@ -120,7 +129,9 @@ describe('scoreLayout: each term on hand-made layouts', () => {
     )
     expect(two.breakdown.sheetsUsed).toBe(2)
     expect(two.minSheets).toBe(1)
-    expect(two.contributions.sheetsUsed).toBeCloseTo(DEFAULT_WEIGHTS.sheetsUsed / 2)
+    expect(two.contributions.sheetsUsed).toBeCloseTo(
+      (tieBreakScale(DEFAULT_WEIGHTS) * DEFAULT_WEIGHTS.sheetsUsed) / 2,
+    )
   })
 
   it('total uses settings.weights', () => {
@@ -196,6 +207,112 @@ describe('scoreLayout: ranking rules', () => {
     const b = scoreLayout(apart, pieces, settings)
     expect(a.utilization).toBeCloseTo(b.utilization)
     expect(a.total).toBeGreaterThan(b.total)
+  })
+})
+
+describe('scoreLayout: utilization dominates (property)', () => {
+  /** A random layout: 1–4 sheets of mixed stock sizes, random pieces (overlap allowed). */
+  function randomLayout(r: () => number): Layout {
+    const sizes = [
+      [12200, 24400],
+      [10000, 20000],
+      [6000, 12000],
+    ]
+    const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1))
+    const n = int(1, 4)
+    const sheets: Layout['sheets'] = []
+    for (let i = 0; i < n; i++) {
+      const [w, h] = sizes[int(0, 2)]
+      const placements: Placement[] = []
+      const count = int(1, 12)
+      for (let k = 0; k < count; k++) {
+        const pw = int(5, 60) * 100
+        const ph = int(5, 60) * 100
+        const id = `p${int(1, 4)}`
+        placements.push({
+          uid: `${id}#${i}-${k}`,
+          pieceId: id,
+          x: int(0, Math.max(0, w - pw)),
+          y: int(0, Math.max(0, h - ph)),
+          w: Math.min(pw, w),
+          h: Math.min(ph, h),
+          rotated: false,
+        })
+      }
+      sheets.push({ id: `sheet-${i + 1}`, stockId: `s${w}`, w, h, placements, cutTree: null })
+    }
+    return { sheets, unplaced: [], algorithm: 'strip', sort: 'area', rotation: true, blockGrouping: false }
+  }
+  const pieces: Piece[] = [1, 2, 3, 4].map((i) => ({ id: `p${i}`, w: 2000, h: 2000, quantity: 10 }))
+
+  it('a layout more than 1 point fuller always scores higher, whatever the tie-breakers', () => {
+    const r = rng(42)
+    let checked = 0
+    for (let i = 0; i < 400; i++) {
+      // Random non-negative weights too: the property must hold for any of them.
+      const weights = {
+        utilization: 0.2 + r() * 2,
+        sheetsUsed: r(),
+        cutCount: r(),
+        grouping: r(),
+        offcutQuality: r(),
+        offcutPosition: r(),
+        stopCut: r(),
+        plungeCut: r(),
+      }
+      const s: Settings = { ...settings, weights }
+      const a = scoreLayout(randomLayout(r), pieces, s)
+      const b = scoreLayout(randomLayout(r), pieces, s)
+      const [hi, lo] = a.utilization >= b.utilization ? [a, b] : [b, a]
+      if (hi.utilization - lo.utilization > TIE_BREAK_BAND) {
+        checked++
+        expect(hi.total).toBeGreaterThan(lo.total)
+      }
+    }
+    expect(checked).toBeGreaterThan(100)
+  })
+
+  it('9 sheets at 62.5% never beat 10 sheets at 65.7% (reviewer case)', () => {
+    // Mixed stock: fewer sheets, better cuts and grouping, but more board used.
+    const big = { w: 12200, h: 24400 }
+    const mk = (n: number, fill: number, grouped: boolean): Layout => ({
+      sheets: Array.from({ length: n }, (_, i) => {
+        const h = Math.round(big.h * fill)
+        const placements: Placement[] = grouped
+          ? [pl(`a#${i}a`, 0, 0, big.w / 2, h), pl(`a#${i}b`, big.w / 2, 0, big.w / 2, h)]
+          : [pl(`a#${i}a`, 0, 0, big.w / 2, h), pl(`b#${i}b`, big.w / 2 + 3000, 0, big.w / 2 - 3000, h)]
+        return { id: `sheet-${i + 1}`, stockId: 's1', ...big, placements, cutTree: null }
+      }),
+      unplaced: [],
+      algorithm: 'strip',
+      sort: 'area',
+      rotation: true,
+      blockGrouping: false,
+    })
+    const pieces: Piece[] = [
+      { id: 'a', w: 6100, h: 15000, quantity: 20 },
+      { id: 'b', w: 3100, h: 15000, quantity: 10 },
+    ]
+    const fewer = scoreLayout(mk(9, 0.625, true), pieces, settings)
+    const fuller = scoreLayout(mk(10, 0.875, false), pieces, settings) // U ≈ 66%
+    expect(fuller.utilization - fewer.utilization).toBeGreaterThan(0.01)
+    expect(fewer.sheetsUsed).toBeLessThan(fuller.sheetsUsed)
+    expect(fewer.grouping).toBeGreaterThan(fuller.grouping)
+    expect(fuller.total).toBeGreaterThan(fewer.total)
+  })
+
+  it('tie-breakers move the total by less than 1 point of utilization', () => {
+    expect(tieBreakScale(DEFAULT_WEIGHTS) * 0.38).toBeCloseTo(
+      TIE_BREAK_BAND * DEFAULT_WEIGHTS.utilization,
+      12,
+    )
+    // Relative weights are kept: each term's points are k · weight · value.
+    const pieces: Piece[] = [{ id: 'a', w: 400, h: 1000, quantity: 2 }]
+    const layout = layoutOf([[pl('a#0', 0, 0, 400, 1000), pl('a#1', 400, 0, 400, 1000)]])
+    const d = scoreDetails(layout, pieces, settings)
+    expect(d.contributions.grouping / d.contributions.sheetsUsed).toBeCloseTo(
+      DEFAULT_WEIGHTS.grouping / DEFAULT_WEIGHTS.sheetsUsed,
+    )
   })
 })
 

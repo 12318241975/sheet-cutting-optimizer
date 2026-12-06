@@ -26,7 +26,7 @@ function Harness({ spy }: { spy: (s: Settings) => void }) {
 describe('SettingsPanel', () => {
   it('shows defaults in mm', () => {
     setup()
-    expect(screen.getByLabelText(/Kerf/)).toHaveValue('3')
+    expect(screen.getByLabelText(/Kerf/)).toHaveValue('0')
     expect(screen.getByLabelText(/Edge trim/)).toHaveValue('0')
     expect(screen.getByLabelText(/Sheet thickness/)).toHaveValue('')
     expect(screen.getByLabelText('Minimum offcut width')).toHaveValue('50')
@@ -65,7 +65,7 @@ describe('SettingsPanel', () => {
     expect(onChange).not.toHaveBeenCalled()
     expect(kerf).toHaveAttribute('aria-invalid', 'true')
     fireEvent.blur(kerf)
-    expect(kerf).toHaveValue('3')
+    expect(kerf).toHaveValue('0')
     expect(kerf).toHaveAttribute('aria-invalid', 'false')
   })
 

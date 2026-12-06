@@ -20,9 +20,10 @@ export function pieceText(
   style: PieceStyle | undefined,
   base: number,
 ): PieceText {
-  const label = piece?.label ? `${style?.letter} ${piece.label}` : (style?.letter ?? '')
+  // Only the letter is drawn on the piece; sizes and names are in the legend.
+  const label = style?.letter ?? (piece?.label || '')
   const dims = `${formatMm(r.w)} × ${formatMm(r.h)}`
-  const fs = Math.max(0, Math.min(base, r.w / (Math.max(dims.length, label.length) * 0.62), r.h / 2.6))
+  const fs = Math.max(0, Math.min(base * 1.6, r.w / (Math.max(1, label.length) * 0.75), r.h / 1.4))
   return { label, dims, fontSize: fs > base * 0.2 ? fs : 0 }
 }
 

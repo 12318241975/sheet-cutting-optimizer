@@ -22,14 +22,15 @@ function setup(over: Partial<ExportPanelProps> = {}) {
   return props
 }
 
-const exportButtons = () =>
-  ['Export PDF', 'Export PNGs', 'Summary PDF'].map((name) => screen.getByRole('button', { name }))
+const exportButtons = () => ['Export PDF', 'Export PNGs'].map((name) => screen.getByRole('button', { name }))
 
 describe('ExportPanel', () => {
   it('enables exports for a valid layout', () => {
     setup()
     for (const b of exportButtons()) expect(b).toBeEnabled()
     expect(screen.queryByRole('note')).toBeNull()
+    // The job summary page is no longer offered.
+    expect(screen.queryByRole('button', { name: 'Summary PDF' })).toBeNull()
   })
 
   it('disables exports with a reason when the layout is invalid', () => {
@@ -48,6 +49,15 @@ describe('ExportPanel', () => {
     setup({ layout: null })
     for (const b of exportButtons()) expect(b).toBeDisabled()
     expect(screen.getByRole('note')).toHaveTextContent(/Solve first/)
+  })
+
+  it('shows an optional warning without blocking exports', () => {
+    setup({ warning: "Sheet 2 can't be cut with straight full-length cuts" })
+    const w = screen.getByText("Sheet 2 can't be cut with straight full-length cuts")
+    expect(w).toHaveClass('export-warning')
+    for (const b of exportButtons()) expect(b).toBeEnabled()
+    // Above the export buttons.
+    expect(w.compareDocumentPosition(exportButtons()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('reports name changes', () => {

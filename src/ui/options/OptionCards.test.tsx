@@ -62,7 +62,7 @@ describe('OptionCards', () => {
       'Total',
     ])
       expect(within(t).getByText(term)).toBeInTheDocument()
-    expect(t).toHaveTextContent(result.options[0].layout.score!.total.toFixed(3))
+    expect(t).toHaveTextContent(result.options[0].layout.score!.total.toFixed(4))
   })
 
   it('selects by click and by arrow keys', () => {

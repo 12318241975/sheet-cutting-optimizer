@@ -4,7 +4,14 @@ import { buildCutList } from '../cutTree'
 import { pieceStyles } from '../pieceStyle'
 import { guillotinePacker } from '../solver/guillotine'
 import { stripPacker } from '../solver/strip'
-import { DEFAULT_SETTINGS, type Layout, type Piece, type Settings, type Sheet } from '../types'
+import {
+  DEFAULT_SETTINGS,
+  type CutSegment,
+  type Layout,
+  type Piece,
+  type Settings,
+  type Sheet,
+} from '../types'
 import { formatMm, mmToLen } from '../units'
 import {
   choosePageMm,
@@ -14,12 +21,67 @@ import {
   sheetCuts,
   type CuttingSheetContext,
 } from './cuttingSheetSvg'
-import { paperMm } from './svg'
+import { MARGIN, paperMm } from './svg'
+
+interface Box {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  label: string
+}
+
+/** Rough ink box of a dimension text: Helvetica digits, 0.56 em wide, 0.72 em tall, no descenders. */
+function textBox(t: Element): Box {
+  const x = Number(t.getAttribute('x'))
+  const y = Number(t.getAttribute('y'))
+  const fs = Number(t.getAttribute('font-size'))
+  const s = t.textContent!
+  const w = s.length * fs * 0.56
+  const anchor = t.getAttribute('text-anchor') ?? 'start'
+  const a0 = anchor === 'start' ? 0 : anchor === 'middle' ? -w / 2 : -w
+  const rot = /rotate\((-?[\d.]+)/.exec(t.getAttribute('transform') ?? '')
+  // Along the baseline: [a0, a0 + w]; across it: [-0.72 fs, 0].
+  if (rot && Number(rot[1]) === -90) return { x0: x - 0.72 * fs, x1: x, y0: y - a0 - w, y1: y - a0, label: s }
+  expect(rot).toBeNull()
+  return { x0: x + a0, x1: x + a0 + w, y0: y - 0.72 * fs, y1: y, label: s }
+}
+
+/** Every dimension label is on the printable part of the page and no two overlap. */
+function expectDimensionLabelsReadable(doc: Document, page: { w: number; h: number }) {
+  const boxes = [...doc.querySelectorAll('.ordinate text, .dim text')].map(textBox)
+  for (const b of boxes) {
+    expect(b.x0, b.label).toBeGreaterThanOrEqual(MARGIN)
+    expect(b.x1, b.label).toBeLessThanOrEqual(page.w - MARGIN)
+    expect(b.y0, b.label).toBeGreaterThanOrEqual(MARGIN)
+    expect(b.y1, b.label).toBeLessThanOrEqual(page.h - MARGIN)
+  }
+  const eps = 0.01
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]
+      const b = boxes[j]
+      const overlap = a.x0 < b.x1 - eps && b.x0 < a.x1 - eps && a.y0 < b.y1 - eps && b.y0 < a.y1 - eps
+      expect(overlap, `${a.label} overlaps ${b.label}`).toBe(false)
+    }
+  return boxes
+}
 
 const parse = (svg: string) => {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   expect(doc.querySelector('parsererror')).toBeNull()
   return doc
+}
+
+/** The side a cut's position mark belongs on: the sheet edge nearer the cut segment. */
+function sideOf(s: Sheet, g: CutSegment): 'top' | 'bottom' | 'left' | 'right' {
+  return g.dir === 'v'
+    ? Math.min(g.y1, g.y2) <= s.h - Math.max(g.y1, g.y2)
+      ? 'top'
+      : 'bottom'
+    : Math.min(g.x1, g.x2) <= s.w - Math.max(g.x1, g.x2)
+      ? 'left'
+      : 'right'
 }
 
 function solve(pieces: Piece[], settings: Settings, packer = stripPacker): Layout {
@@ -34,6 +96,7 @@ function ctxFor(layout: Layout, pieces: Piece[], settings: Settings, i = 0): Cut
     date: '2026-12-05',
     sheetIndex: i,
     sheetCount: layout.sheets.length,
+    cutList: true,
   }
   return { ...base, pageMm: choosePageMm(layout.sheets[i], base) }
 }
@@ -43,6 +106,23 @@ const trimSettings: Settings = { ...benchmark.settings, edgeTrim: mmToLen(10) }
 const trimmed = solve(benchmark.pieces, trimSettings, guillotinePacker)
 
 describe('cuttingSheetSvg', () => {
+  it('by default draws only the diagram and its piece legend, with no cut numbers', () => {
+    const base = { ...ctxFor(bench, benchmark.pieces, benchmark.settings), cutList: false }
+    const ctx = { ...base, pageMm: choosePageMm(bench.sheets[0], base) }
+    const pages = cuttingSheetPages(bench.sheets[0], ctx)
+    expect(pages).toHaveLength(1)
+    const doc = parse(pages[0])
+    expect(doc.querySelector('.tables')!.children).toHaveLength(0)
+    expect(doc.querySelectorAll('.cut-number')).toHaveLength(0)
+    expect(doc.querySelectorAll('g.cut').length).toBeGreaterThan(0)
+    expect(doc.querySelectorAll('.legend g.legend-row').length).toBeGreaterThan(0)
+    // Pieces show only their letter.
+    for (const g of doc.querySelectorAll('g.piece'))
+      expect([...g.querySelectorAll('text')].map((t) => t.textContent)).toEqual([
+        g.getAttribute('data-letter'),
+      ])
+  })
+
   it('is well-formed SVG sized in mm to the page', () => {
     const ctx = ctxFor(bench, benchmark.pieces, benchmark.settings)
     const doc = parse(cuttingSheetSvg(bench.sheets[0], ctx))
@@ -84,7 +164,7 @@ describe('cuttingSheetSvg', () => {
     }
   })
 
-  it('numbers every cut in the drawing and the table, with matching distances', () => {
+  it('draws every cut (unnumbered) and lists it in the table, with matching distances', () => {
     for (const [layout, settings] of [
       [bench, benchmark.settings],
       [trimmed, trimSettings],
@@ -96,17 +176,14 @@ describe('cuttingSheetSvg', () => {
         const segs = buildCutList(s.cutTree!)
         expect(segs.length).toBeGreaterThan(0)
         const drawn = [...doc.querySelectorAll('g.cut')]
-        const numbers = [...doc.querySelectorAll('g.cut-number')]
         const rows = pages.flatMap((d) => [...d.querySelectorAll('g.cut-row')])
         expect(drawn).toHaveLength(segs.length)
-        expect(numbers).toHaveLength(segs.length)
+        expect(doc.querySelectorAll('g.cut-number')).toHaveLength(0)
         expect(rows).toHaveLength(segs.length)
         for (const seg of segs) {
           const at = seg.dir === 'v' ? seg.x1 : seg.y1
           const line = doc.querySelector(`g.cut[data-order="${seg.order}"]`)!
           expect(line.getAttribute('data-level')).toBe(String(seg.level))
-          const num = doc.querySelector(`g.cut-number[data-order="${seg.order}"]`)!
-          expect(num.textContent).toBe(String(seg.order))
           const row = rows.find((r) => r.getAttribute('data-order') === String(seg.order))!
           expect(row.getAttribute('data-distance')).toBe(formatMm(at))
           const cells = [...row.querySelectorAll('text')].map((t) => t.textContent)
@@ -127,7 +204,7 @@ describe('cuttingSheetSvg', () => {
     }
   })
 
-  it('draws level-1 cuts heavier than deeper cuts', () => {
+  it('draws every cut with the same line weight', () => {
     const s = bench.sheets[0]
     const doc = parse(cuttingSheetSvg(s, ctxFor(bench, benchmark.pieces, benchmark.settings)))
     const width = (level: number) =>
@@ -138,7 +215,7 @@ describe('cuttingSheetSvg', () => {
     const w2 = width(2)
     expect(w1.length).toBeGreaterThan(0)
     expect(w2.length).toBeGreaterThan(0)
-    expect(Math.min(...w1)).toBeGreaterThan(Math.max(...w2))
+    expect(new Set([...w1, ...w2]).size).toBe(1)
   })
 
   it('labels pieces with the pieceStyles letters and a legend', () => {
@@ -156,6 +233,22 @@ describe('cuttingSheetSvg', () => {
     const legend = [...doc.querySelectorAll('g.legend-row')].map((r) => r.getAttribute('data-letter'))
     const expected = [...new Set(s.placements.map((p) => styles.get(p.pieceId)!.letter))].sort()
     expect(legend).toEqual(expected)
+    // Each row: letter, size of the piece, how many are on this sheet.
+    for (const p of benchmark.pieces) {
+      const letter = styles.get(p.id)!.letter
+      const row = doc.querySelector(`g.legend-row[data-letter="${letter}"]`)
+      const qty = s.placements.filter((x) => x.pieceId === p.id).length
+      if (qty === 0) {
+        expect(row).toBeNull()
+        continue
+      }
+      const cells = [...row!.querySelectorAll('text')].map((t) => t.textContent)
+      expect(cells.slice(0, 3)).toEqual([letter, `${formatMm(p.w)} × ${formatMm(p.h)}`, String(qty)])
+    }
+    // The footer states the one measuring convention.
+    expect(doc.querySelector('.footer')!.textContent).toContain(
+      "measured from the sheet's left edge, marks left and right of it from the top edge",
+    )
   })
 
   it('has the header fields', () => {
@@ -208,7 +301,17 @@ describe('cuttingSheetSvg', () => {
   it('handles a sheet without a cut tree', () => {
     const s: Sheet = { ...bench.sheets[0], cutTree: null }
     const doc = parse(cuttingSheetSvg(s, ctxFor(bench, benchmark.pieces, benchmark.settings)))
-    expect(doc.documentElement.textContent).toContain('No guillotine cut order (partial cuts)')
+    // Partial cuts are off: say plainly that this sheet needs them.
+    const noteText = (d: Document) =>
+      [...d.querySelectorAll('.no-tree-note text')].map((t) => t.textContent).join(' ')
+    const note = noteText(doc)
+    expect(note).toMatch(/can't be cut with straight full-length cuts/)
+    expect(note).toMatch(/needs partial cuts/)
+    expect(doc.documentElement.textContent).not.toContain('No guillotine cut order')
+    // With partial cuts on, the plain note stays.
+    const partial = { ...benchmark.settings, partialCuts: 'stop' as const }
+    const doc2 = parse(cuttingSheetSvg(s, ctxFor(bench, benchmark.pieces, partial)))
+    expect(noteText(doc2)).toContain('No guillotine cut order (partial cuts)')
     expect(doc.querySelectorAll('g.cut')).toHaveLength(0)
     expect(doc.querySelectorAll('g.piece')).toHaveLength(s.placements.length)
     expect(doc.querySelectorAll('.ordinate').length).toBeGreaterThan(0)
@@ -257,5 +360,129 @@ describe('cuttingSheetSvg', () => {
     expect(choosePageMm(blank(2000, 900), base)).toEqual(paperMm('A4', 'landscape'))
     expect(choosePageMm(blank(900, 1800), base)).toEqual(paperMm('A4', 'portrait'))
     expect(choosePageMm(blank(3000, 1500), base, 'A3')).toEqual(paperMm('A3', 'landscape'))
+  })
+
+  describe('dimension labels', () => {
+    const narrow = [piece('p1', 20, 2000, 55)]
+    const oneSheet = [stockLine('s1', 1220, 2440, 1)]
+    const narrowLayouts = [stripPacker, guillotinePacker].map((pk) =>
+      pk.pack(narrow, oneSheet, { ...DEFAULT_SETTINGS, sort: 'area' }),
+    )
+
+    it('stay on the page and apart for 53 narrow strips', () => {
+      for (const layout of narrowLayouts) {
+        const s = layout.sheets[0]
+        const ctx = ctxFor(layout, narrow, DEFAULT_SETTINGS)
+        const doc = parse(cuttingSheetSvg(s, ctx))
+        expect(doc.querySelector('.drawing')!.getAttribute('data-scale')).toBe('20')
+        const xs = doc.querySelectorAll('.ordinate-x')
+        expect(xs.length).toBeGreaterThan(50)
+        expectDimensionLabelsReadable(doc, ctx.pageMm)
+      }
+    })
+
+    it('stay on the page and apart for the benchmark and with edge trim', () => {
+      for (const [layout, settings] of [
+        [bench, benchmark.settings],
+        [trimmed, trimSettings],
+      ] as const)
+        layout.sheets.forEach((s, i) => {
+          const ctx = ctxFor(layout, benchmark.pieces, settings, i)
+          expectDimensionLabelsReadable(parse(cuttingSheetSvg(s, ctx)), ctx.pageMm)
+        })
+    })
+
+    it('drop deeper labels first when even three rows are not enough', () => {
+      const tiny = [piece('p1', 8, 300, 600)]
+      const layout = guillotinePacker.pack(tiny, oneSheet, { ...DEFAULT_SETTINGS, sort: 'area' })
+      const s = layout.sheets[0]
+      const ctx = ctxFor(layout, tiny, DEFAULT_SETTINGS)
+      const doc = parse(cuttingSheetSvg(s, ctx))
+      expectDimensionLabelsReadable(doc, ctx.pageMm)
+      const cuts = sheetCuts(s, tiny, DEFAULT_SETTINGS)
+      let dropped = 0
+      // Each side lays out (and drops) its own labels.
+      for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+        const level = new Map<string, number>()
+        for (const c of cuts.filter((x) => sideOf(s, x.segment) === side)) {
+          const k = formatMm(c.distanceFromEdge)
+          level.set(k, Math.min(level.get(k) ?? Infinity, c.segment.level))
+        }
+        const shown = [...doc.querySelectorAll(`.ordinate-${side}`)].map((g) => g.getAttribute('data-mm')!)
+        if (level.size === 0) {
+          expect(shown).toEqual([])
+          continue
+        }
+        expect(shown.length).toBeGreaterThan(0)
+        // Every shown label is a real cut position.
+        for (const v of shown) expect(level.has(v)).toBe(true)
+        const left = [...level.keys()].filter((v) => !shown.includes(v))
+        dropped += left.length
+        // Deeper levels go first.
+        if (left.length > 0)
+          expect(Math.max(...shown.map((v) => level.get(v)!))).toBeLessThanOrEqual(
+            Math.min(...left.map((v) => level.get(v)!)),
+          )
+      }
+      expect(dropped).toBeGreaterThan(0)
+      // The cut list still lists every cut.
+      const rows = cuttingSheetPages(s, ctx).flatMap((p) => [...parse(p).querySelectorAll('g.cut-row')])
+      expect(rows).toHaveLength(cuts.length)
+    })
+
+    it('measure every cut position from the sheet edge when there is room (deeper levels too)', () => {
+      const s = bench.sheets[0]
+      const cuts = sheetCuts(s, benchmark.pieces, benchmark.settings)
+      expect(cuts.some((c) => c.segment.level >= 3)).toBe(true)
+      const doc = parse(cuttingSheetSvg(s, ctxFor(bench, benchmark.pieces, benchmark.settings)))
+      for (const dir of ['v', 'h'] as const) {
+        const want = new Set(
+          cuts.filter((c) => c.segment.dir === dir).map((c) => formatMm(c.distanceFromEdge)),
+        )
+        const got = new Set(
+          [...doc.querySelectorAll(`.ordinate-${dir === 'v' ? 'x' : 'y'}`)].map((g) =>
+            g.getAttribute('data-mm'),
+          ),
+        )
+        expect(got).toEqual(want)
+      }
+    })
+
+    it('mark each cut position on the side of the sheet nearer the cut', () => {
+      for (const [layout, settings] of [
+        [bench, benchmark.settings],
+        [trimmed, trimSettings],
+      ] as const)
+        layout.sheets.forEach((s, i) => {
+          const doc = parse(cuttingSheetSvg(s, ctxFor(layout, benchmark.pieces, settings, i)))
+          const cuts = sheetCuts(s, benchmark.pieces, settings)
+          for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+            const want = new Set(
+              cuts.filter((c) => sideOf(s, c.segment) === side).map((c) => formatMm(c.distanceFromEdge)),
+            )
+            const got = [...doc.querySelectorAll(`.ordinate-${side}`)].map((g) => g.getAttribute('data-mm')!)
+            for (const v of got) expect(want.has(v), `${side} ${v}`).toBe(true)
+          }
+        })
+    })
+
+    it('put marks on the bottom and right for a piece in the bottom-right corner (measured from left / top)', () => {
+      const base = bench.sheets[0]
+      const p0 = base.placements[0]
+      const s: Sheet = {
+        ...base,
+        cutTree: null,
+        placements: [{ ...p0, x: base.w - p0.w, y: base.h - p0.h }],
+      }
+      const ctx = ctxFor(bench, benchmark.pieces, benchmark.settings)
+      const doc = parse(cuttingSheetSvg(s, ctx))
+      const at = (side: string) =>
+        [...doc.querySelectorAll(`.ordinate-${side}`)].map((g) => g.getAttribute('data-mm'))
+      expect(at('top')).toEqual([])
+      expect(at('left')).toEqual([])
+      expect(at('bottom')).toEqual([formatMm(base.w - p0.w)])
+      expect(at('right')).toEqual([formatMm(base.h - p0.h)])
+      expectDimensionLabelsReadable(doc, ctx.pageMm)
+    })
   })
 })
