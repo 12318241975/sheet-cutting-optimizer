@@ -1,0 +1,48 @@
+.shortcuts {
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  padding: 16px 20px;
+  max-width: 520px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+}
+
+.shortcuts::backdrop {
+  background: rgb(31 41 51 / 0.35);
+}
+
+.shortcuts h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+
+.shortcuts table {
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.shortcuts th {
+  text-align: left;
+  font-weight: normal;
+  padding: 3px 16px 3px 0;
+  white-space: nowrap;
+}
+
+.shortcuts kbd {
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 1px 6px;
+  border: 1px solid #cbd2d9;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #f5f7fa;
+}
+
+.shortcuts button {
+  margin-top: 12px;
+  font: inherit;
+  padding: 5px 14px;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  background: #f5f7fa;
+  cursor: pointer;
+}

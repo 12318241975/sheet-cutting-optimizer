@@ -111,3 +111,39 @@
   border: 1px solid #f0b4b4;
   color: #c62828;
 }
+
+.help-button {
+  margin-left: auto;
+  font: inherit;
+  font-weight: 600;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #9aa5b1;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.offcut-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 0.85rem;
+  color: #52606d;
+}
+
+.offcut-bar button {
+  font: inherit;
+  padding: 5px 12px;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  background: #f5f7fa;
+  cursor: pointer;
+}
+
+.offcut-bar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

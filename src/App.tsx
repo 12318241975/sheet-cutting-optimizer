@@ -2,15 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { applyRotationOverrides, findOversize, parsePieces, parseStock } from './parser'
 import { solveInWorker, type SolveHandle } from './solver/client'
+import { usableOffcuts } from './cutTree'
 import { ExportPanel } from './export/ExportPanel'
 import { parseProject, serializeProject } from './export/project'
+import { resolveRest } from './solver/resolve'
 import { optionFromLayout, type PortfolioOption, type SolvePhase } from './solver/portfolio'
 import { useInputs } from './state/store'
-import type { Piece, Settings, SheetStock } from './types'
+import type { Layout, Piece, Settings, SheetStock } from './types'
 import { InputsPanel } from './ui/inputs/InputsPanel'
 import { SettingsPanel } from './ui/inputs/SettingsPanel'
 import { OptionCards } from './ui/options/OptionCards'
 import { SolveProgress } from './ui/options/SolveProgress'
+import { ShortcutsHelp } from './ui/ShortcutsHelp'
+import { formatMm } from './units'
 import { LayoutEditor } from './ui/editor/LayoutEditor'
 import { editorStore, useEditorLayout, useEditorValid } from './ui/editor/editorStore'
 
@@ -141,12 +145,58 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Ctrl/Cmd+Enter solves from anywhere. Plain Enter never does.
+  // Re-solve the rest: keep locked pieces, solve the others around them.
+  // Applied to the editor as one undoable step.
+  const onResolveRest = (locked: Layout) => {
+    if (!solved) return
+    const next = resolveRest(locked, solved.pieces, solved.stock, solved.settings)
+    editorStore.getState().commit(next)
+    editorStore.getState().setNotice('Re-solved around the locked pieces (Ctrl+Z to undo).')
+  }
+
+  // Usable offcuts of the current layout, grouped by size, as inventory lines.
+  const offcutLines = useMemo(() => {
+    if (!solved || !editedLayout) return []
+    const counts = new Map<string, number>()
+    for (const sheet of editedLayout.sheets)
+      for (const o of usableOffcuts(sheet, solved.settings)) {
+        const [a, b] = o.w >= o.h ? [o.w, o.h] : [o.h, o.w]
+        const key = `${formatMm(a)}x${formatMm(b)}`
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+    return [...counts].map(([size, n]) => `${size}x${n}`)
+  }, [solved, editedLayout])
+
+  const addOffcutsToInventory = () => {
+    if (offcutLines.length === 0) return
+    s.setStockText([s.stockText.replace(/\s+$/, ''), ...offcutLines].join('\n'))
+  }
+
+  const [helpOpen, setHelpOpen] = useState(false)
+
+  // Global shortcuts. Plain Enter never solves; "?" is ignored while typing.
   useEffect(() => {
+    const click = (name: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-shortcut="${name}"]:not(:disabled)`)?.click()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      const mod = e.ctrlKey || e.metaKey
+      const t = e.target as HTMLElement | null
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+      if (mod && e.key === 'Enter') {
         e.preventDefault()
         solve()
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        click('save-project')
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        click('load-project')
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        click('export-pdf')
+      } else if (e.key === '?' && !mod && !typing) {
+        e.preventDefault()
+        setHelpOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -160,6 +210,14 @@ function App() {
       <header className="app-header">
         <h1>Sheet Cutting Optimizer</h1>
         <span className="app-units">Units: mm</span>
+        <button
+          type="button"
+          className="help-button"
+          onClick={() => setHelpOpen(true)}
+          title="Keyboard shortcuts (?)"
+        >
+          ?
+        </button>
       </header>
       <div className="app-body">
         <aside className="app-sidebar">
@@ -225,13 +283,27 @@ function App() {
                 stock={solved.stock}
                 settings={solved.settings}
                 onSwitchPartialCuts={switchToStopCuts}
+                onResolveRest={onResolveRest}
               />
+              <div className="offcut-bar">
+                <button
+                  type="button"
+                  disabled={offcutLines.length === 0}
+                  onClick={addOffcutsToInventory}
+                  title={offcutLines.join(', ')}
+                >
+                  Add {offcutLines.reduce((n, l) => n + Number(l.split('x')[2]), 0)} usable offcuts to
+                  inventory
+                </button>
+                <span>Appends them to the sheet inventory for the next job.</span>
+              </div>
             </>
           ) : (
             <p className="placeholder">Enter pieces and sheets, then press Solve (Ctrl+Enter).</p>
           )}
         </main>
       </div>
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )
 }

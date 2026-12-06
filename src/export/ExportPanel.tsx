@@ -126,6 +126,7 @@ export function ExportPanel(props: ExportPanelProps) {
       <div className="export-buttons" role="group" aria-label="Export cutting plan">
         <button
           type="button"
+          data-shortcut="export-pdf"
           disabled={exportDisabled}
           title={blockReason ?? undefined}
           onClick={() => exportPdf(false)}
@@ -150,10 +151,15 @@ export function ExportPanel(props: ExportPanelProps) {
         </p>
       )}
       <div className="export-buttons" role="group" aria-label="Project file">
-        <button type="button" disabled={busy} onClick={save}>
+        <button type="button" data-shortcut="save-project" disabled={busy} onClick={save}>
           Save project
         </button>
-        <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
+        <button
+          type="button"
+          data-shortcut="load-project"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+        >
           Load project
         </button>
         <input
