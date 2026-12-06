@@ -1,0 +1,20 @@
+.app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.app-header p {
+  margin: 4px 0 0;
+  color: #52606d;
+}
+
+.placeholder {
+  margin-top: 32px;
+  color: #7b8794;
+}
