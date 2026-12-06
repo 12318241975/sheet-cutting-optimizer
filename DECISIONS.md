@@ -97,3 +97,12 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **jsPDF + svg2pdf.js added, loaded on demand** (user's choice, 2026-12-05). jsPDF is ~350 kB minified, over the brief's 200 kB "ask first" line. Both are imported dynamically inside the export functions only, so they stay out of the main bundle. Their npm install scripts were left blocked (not needed).
 - **Wave 2 runs in parallel** (scoring/portfolio/worker, editor, export, MaxRects/Skyline). Milestones are still integrated, checked and committed in order: M3, then M4, then M5.
 - **Improvement pass after first results.** The portfolio posts its options first (M3 target: 50 pieces in < 1 s); the 2 s randomized improvement pass runs afterwards and may update the options.
+
+## MaxRects and Skyline packers (for partial cuts)
+
+- Used only when partial cuts are allowed; they may produce sheets without a cut tree. Each sheet's tree is rebuilt with `buildCutTree`, so a result that happens to be guillotine-cuttable keeps one.
+- Kerf: each piece is inflated by one kerf right/bottom inside a space one kerf larger than the usable area, so pieces may touch the far edges.
+- MaxRects: best short-side fit; ties → longest side, top, left, unrotated. Free rects narrower than the smallest piece side + kerf are pruned.
+- Skyline fills from the top edge down, trying bottom-left and min-waste per sheet; most placed area wins, then a guillotine-cuttable result.
+- A size that fails on a sheet is skipped for the rest of that sheet. Both use block grouping when on.
+- Density on an over-full single sheet (10 seeds): guillotine 95.0 % (all cuttable), MaxRects 95.5 % (29/70 cuttable), Skyline 94.4 % (42/70).
