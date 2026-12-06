@@ -14,6 +14,8 @@ export interface InputsState {
   stockText: string
   settings: Settings
   rotationOverrides: Record<string, boolean>
+  projectName: string
+  setProjectName(n: string): void
   setPiecesText(t: string): void
   setStockText(t: string): void
   setSettings(s: Settings): void
@@ -27,6 +29,8 @@ export const useInputs = create<InputsState>()(
       stockText: EXAMPLE_STOCK,
       settings: DEFAULT_SETTINGS,
       rotationOverrides: {},
+      projectName: '',
+      setProjectName: (projectName) => set({ projectName }),
       setPiecesText: (piecesText) => set({ piecesText }),
       setStockText: (stockText) => set({ stockText }),
       setSettings: (settings) => set({ settings }),

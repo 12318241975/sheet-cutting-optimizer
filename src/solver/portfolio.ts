@@ -373,3 +373,20 @@ export function runSolveJob(
     emit({ type: 'error', message: e instanceof Error ? e.message : String(e) })
   }
 }
+
+/** Wrap a single layout (e.g. from a loaded project) as an option card. */
+export function optionFromLayout(
+  layout: Layout,
+  pieces: Piece[],
+  stock: SheetStock[],
+  settings: Settings,
+): PortfolioOption {
+  const details = scoreDetails(layout, pieces, settings, { stock })
+  return {
+    layout: { ...layout, score: details.breakdown },
+    labels: [],
+    stats: layoutStats(layout, settings),
+    contributions: details.contributions,
+    improved: false,
+  }
+}

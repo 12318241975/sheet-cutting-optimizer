@@ -145,3 +145,18 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Cut trees.** Edited sheets get their tree rebuilt after each edit; untouched sheets keep the solver's tree. History keeps 200 steps; Reset is itself undoable.
 - **Improvement vs editing.** Once the user has made an edit, an "improved" result from the background pass no longer replaces the layout being edited.
 - **Results view removed.** The editor's live stats and Unplaced tray replace the read-only results view from M2; the read-only `SheetView` remains for reuse.
+
+## Milestone 5: export
+
+- **Paper and scale.** A4 by default, 10 mm margins; portrait or landscape per sheet. The sheet is drawn in real mm at the largest standard scale that fits (1:5, 1:10, 1:20, 1:25, 1:50; 1:100 as a last resort). A 1220 × 2440 sheet prints at 1:20. A header scale bar gives a round length for checking the print with a ruler.
+- **Dimensions.** Overall width and height with arrows; level-1 and level-2 cut positions as baseline dimensions along the top (V cuts) and left (H cuts), measured from the sheet edge.
+- **Cut lines.** Level 1 is 0.7 mm, level 2 is 0.4 mm, deeper is 0.25 mm. Numbers sit in circles along each cut.
+- **Cut list columns.** `#`, Dir (H/V), From edge (from the uncut sheet's top/left edge), From panel (the fence setting from the panel being cut), Length, Releases. Releases names pieces ("A 600 × 400"), strips/panels for later cuts, or offcut/waste. A footer explains both distances and which side the kerf comes off.
+- **Edge trim** is one note row before cut 1: "0. Trim all four edges by N mm first (leaves W × H)".
+- **Long cut lists** continue on extra pages with the header repeated.
+- **Summary page** comes first in the full PDF; it is also available alone.
+- **PNGs.** 300 dpi, one per page, downloaded one after another (no zip).
+- **Partial-cut drawing.** Solid / dashed with stop tick / dotted styles, and the Type, Start, Stop columns, are built in and switch on `CutSegment.type`.
+- **Export is blocked** only while the editor reports overlaps or off-sheet pieces.
+- **Lazy loading.** Export code and jsPDF are loaded on the first export. The PWA still precaches those chunks so export works offline; this makes the offline install bigger, not the first load.
+- **Project JSON v1** (`app`, `version`, `savedAt`, `name`, `piecesText`, `stockText`, `settings`, `rotationOverrides`, `layout`, `solverLayout`). Loading restores the inputs and the edited layout as a single option. Missing settings fall back to defaults; newer versions and other apps' files are rejected with a clear message. The project name is kept with the other inputs in localStorage.

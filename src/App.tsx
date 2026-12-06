@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { applyRotationOverrides, findOversize, parsePieces, parseStock } from './parser'
 import { solveInWorker, type SolveHandle } from './solver/client'
-import type { PortfolioOption, SolvePhase } from './solver/portfolio'
+import { ExportPanel } from './export/ExportPanel'
+import { parseProject, serializeProject } from './export/project'
+import { optionFromLayout, type PortfolioOption, type SolvePhase } from './solver/portfolio'
 import { useInputs } from './state/store'
 import type { Piece, Settings, SheetStock } from './types'
 import { InputsPanel } from './ui/inputs/InputsPanel'
@@ -10,7 +12,7 @@ import { SettingsPanel } from './ui/inputs/SettingsPanel'
 import { OptionCards } from './ui/options/OptionCards'
 import { SolveProgress } from './ui/options/SolveProgress'
 import { LayoutEditor } from './ui/editor/LayoutEditor'
-import { editorStore } from './ui/editor/editorStore'
+import { editorStore, useEditorLayout, useEditorValid } from './ui/editor/editorStore'
 
 interface Solved {
   options: PortfolioOption[]
@@ -77,6 +79,51 @@ function App() {
   }, [canSolve, parsed, s.settings, inputKey])
 
   useEffect(() => () => handle.current?.cancel(), [])
+
+  const editedLayout = useEditorLayout()
+  const editValid = useEditorValid()
+  const shownLayout = solved ? solved.options[Math.min(selected, solved.options.length - 1)].layout : null
+
+  const saveProject = () =>
+    serializeProject({
+      name: s.projectName,
+      piecesText: s.piecesText,
+      stockText: s.stockText,
+      settings: s.settings,
+      rotationOverrides: s.rotationOverrides,
+      layout: solved ? editedLayout : null,
+      solverLayout: shownLayout,
+    })
+
+  const loadProject = (json: string): string | null => {
+    const r = parseProject(json)
+    if (!r.ok) return r.error
+    const p = r.project
+    handle.current?.cancel()
+    setProgress(IDLE)
+    s.setProjectName(p.name)
+    s.setPiecesText(p.piecesText)
+    s.setStockText(p.stockText)
+    s.setSettings(p.settings)
+    s.setRotationOverrides(p.rotationOverrides)
+    const layout = p.layout ?? p.solverLayout
+    if (!layout) {
+      setSolved(null)
+      return null
+    }
+    const pieces = applyRotationOverrides(parsePieces(p.piecesText).pieces, p.rotationOverrides)
+    const stock = parseStock(p.stockText).stock
+    const key = JSON.stringify([pieces, stock, p.settings])
+    setSolved({
+      options: [optionFromLayout(layout, pieces, stock, p.settings)],
+      pieces,
+      stock,
+      settings: p.settings,
+      key,
+    })
+    setSelected(0)
+    return null
+  }
 
   // The editor's guillotine warning offers to allow stop cuts.
   const setSettings = s.setSettings
@@ -145,6 +192,17 @@ function App() {
               {parsed.oversize.length > 0 && ` · ${parsed.oversize.length} size(s) larger than every sheet`}
             </span>
           </div>
+          <ExportPanel
+            layout={solved ? editedLayout : null}
+            valid={editValid}
+            pieces={solved?.pieces ?? parsed.pieces}
+            stock={solved?.stock ?? parsed.stock}
+            settings={solved?.settings ?? s.settings}
+            projectName={s.projectName}
+            onProjectNameChange={s.setProjectName}
+            onSaveProject={saveProject}
+            onLoadProject={loadProject}
+          />
           <SolveProgress phase={progress.phase} progress={progress.value} label={progress.label} />
           {error && (
             <p className="solve-error" role="alert">
@@ -162,7 +220,7 @@ function App() {
                 settings={solved.settings}
               />
               <LayoutEditor
-                initialLayout={solved.options[Math.min(selected, solved.options.length - 1)].layout}
+                initialLayout={shownLayout!}
                 pieces={solved.pieces}
                 stock={solved.stock}
                 settings={solved.settings}
