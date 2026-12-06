@@ -47,7 +47,6 @@ const WEIGHTS: { key: keyof ScoreWeights; label: string }[] = [
 /** Largest accepted value of mm fields, by field. */
 const MAX_KERF_MM = 100
 const MAX_TRIM_MM = 1000
-const MAX_THICKNESS_MM = 1000
 const MAX_LENGTH_MM = 10000
 
 function Select<T extends string>({
@@ -136,15 +135,6 @@ export function SettingsPanel({ settings: s, onChange }: SettingsPanelProps) {
         </div>
         {mmField('kerf', 'Kerf (blade width)', MAX_KERF_MM)}
         {mmField('edgeTrim', 'Edge trim', MAX_TRIM_MM)}
-        <NumberField
-          label="Sheet thickness (optional)"
-          unit="mm"
-          optional
-          exclusiveMin
-          max={MAX_THICKNESS_MM}
-          value={s.thickness === null ? null : lenToMm(s.thickness)}
-          onChange={(v) => set('thickness', v === null ? null : mmToLen(v))}
-        />
         <Check label="Allow rotation" checked={s.allowRotation} onChange={(v) => set('allowRotation', v)} />
       </Section>
 

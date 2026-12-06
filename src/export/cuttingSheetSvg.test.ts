@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { benchmark, piece, sheet as stockLine } from '../../tests/fixtures/jobs'
-import { buildCutList } from '../cutTree'
+import { buildCutList, sheetSegments } from '../cutTree'
+import { pl, singleSheetJob } from '../cutTree/testing'
+import { validateLayout } from '../../tests/validator'
 import { pieceStyles } from '../pieceStyle'
 import { guillotinePacker } from '../solver/guillotine'
 import { stripPacker } from '../solver/strip'
@@ -308,13 +310,59 @@ describe('cuttingSheetSvg', () => {
     expect(note).toMatch(/can't be cut with straight full-length cuts/)
     expect(note).toMatch(/needs partial cuts/)
     expect(doc.documentElement.textContent).not.toContain('No guillotine cut order')
-    // With partial cuts on, the plain note stays.
+    // With partial cuts on, a sheet that needs no partial cut gets no note.
     const partial = { ...benchmark.settings, partialCuts: 'stop' as const }
     const doc2 = parse(cuttingSheetSvg(s, ctxFor(bench, benchmark.pieces, partial)))
-    expect(noteText(doc2)).toContain('No guillotine cut order (partial cuts)')
+    expect(noteText(doc2)).not.toContain('requires')
     expect(doc.querySelectorAll('g.cut')).toHaveLength(0)
     expect(doc.querySelectorAll('g.piece')).toHaveLength(s.placements.length)
     expect(doc.querySelectorAll('.ordinate').length).toBeGreaterThan(0)
+  })
+
+  it('draws the partial cuts of a pinwheel sheet, matching the counts', () => {
+    // Four pieces around a hole: needs one stop cut (see src/cutTree/segments.test.ts).
+    const job = singleSheetJob(
+      10000,
+      10000,
+      [
+        pl(0, 0, 0, 6000, 4000),
+        pl(1, 6300, 0, 3700, 6000),
+        pl(2, 4000, 6300, 6000, 3700),
+        pl(3, 0, 4300, 3700, 5700),
+      ],
+      null,
+      { kerf: 30, edgeTrim: 0, partialCuts: 'stop' },
+    )
+    expect(validateLayout(job.layout, job.pieces, job.stock, job.settings)).toEqual([])
+    const s = job.layout.sheets[0]
+    const info = sheetSegments(s, job.settings)
+    expect(info).toMatchObject({ stop: 1, plunge: 0 })
+    const doc = parse(cuttingSheetSvg(s, ctxFor(job.layout, job.pieces, job.settings)))
+    const drawn = [...doc.querySelectorAll('g.cut')]
+    expect(drawn).toHaveLength(info.segments.length)
+    expect(doc.querySelectorAll('g.cut[data-type="stop"]')).toHaveLength(info.stop)
+    expect(doc.querySelectorAll('g.cut[data-type="plunge"]')).toHaveLength(info.plunge)
+    expect(doc.querySelectorAll('g.cut[data-type="full"]')).toHaveLength(info.segments.length - info.stop)
+    // The stop cut is dashed with a tick: two lines.
+    expect(doc.querySelector('g.cut[data-type="stop"]')!.querySelectorAll('line')).toHaveLength(2)
+    expect(doc.querySelector('g.cut[data-type="stop"] line')!.getAttribute('stroke-dasharray')).toBe('2,1')
+    // Every cut position is marked on its side, and so is where the stop cut stops.
+    const marks = (side: string) =>
+      [...doc.querySelectorAll(`.ordinate-${side}`)].map((g) => g.getAttribute('data-mm'))
+    for (const g of info.segments)
+      expect(marks(sideOf(s, g))).toContain(formatMm(g.dir === 'v' ? g.x1 : g.y1))
+    const stop = info.segments.find((g) => g.type === 'stop')!
+    expect(stop).toMatchObject({ dir: 'h', x2: 3700 })
+    expect([...marks('top'), ...marks('bottom')]).toContain(formatMm(stop.x2))
+    // The note names the partial cuts needed.
+    const note = [...doc.querySelectorAll('.no-tree-note text')].map((t) => t.textContent).join(' ')
+    expect(note).toContain('This sheet requires stop cuts.')
+    // The cut list (on whichever page) has a Type column with the same types.
+    const types = cuttingSheetPages(s, ctxFor(job.layout, job.pieces, job.settings))
+      .flatMap((pg) => [...parse(pg).querySelectorAll('.cut-row')])
+      .map((r) => r.getAttribute('data-type'))
+    expect(types).toHaveLength(info.segments.length)
+    expect(types.filter((t) => t === 'stop')).toHaveLength(info.stop)
   })
 
   it('continues long cut lists on further pages', () => {

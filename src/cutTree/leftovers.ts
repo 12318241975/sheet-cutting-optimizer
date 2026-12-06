@@ -4,6 +4,7 @@
 import type { CutNode, Len, Rect, Settings, Sheet } from '../types'
 import { buildCutTree, usableRect } from './checker'
 import { countCuts } from './cutList'
+import { sheetSegments } from './segments'
 
 export type Offcut = Rect & {
   /** Smaller than settings.minOffcut in both orientations. */
@@ -118,7 +119,8 @@ export function usableOffcuts(sheet: Sheet, settings: Settings): Offcut[] {
 
 /**
  * Stats of one sheet. Uses the sheet's cut tree, or rebuilds one from the
- * placements. If none exists, cutCount is a rough 2 per piece.
+ * placements. If none exists, cutCount counts the derived partial-cut
+ * segments (see `sheetSegments`).
  */
 export function sheetStats(sheet: Sheet, settings: Settings): SheetStats {
   const tree = sheet.cutTree ?? buildCutTree(sheet.placements, usableRect(sheet, settings), settings.kerf)
@@ -128,8 +130,7 @@ export function sheetStats(sheet: Sheet, settings: Settings): SheetStats {
     placedArea,
     sheetArea,
     utilization: sheetArea > 0 ? placedArea / sheetArea : 0,
-    // TODO(partial cuts): count stop/plunge segments when there is no tree.
-    cutCount: tree ? countCuts(tree) : 2 * sheet.placements.length,
+    cutCount: tree ? countCuts(tree) : sheetSegments(sheet, settings).segments.length,
     leftovers: leftovers({ ...sheet, cutTree: tree }, settings),
     guillotine: tree !== null,
   }

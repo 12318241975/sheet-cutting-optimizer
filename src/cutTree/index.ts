@@ -14,3 +14,11 @@ export {
   type Offcut,
   type SheetStats,
 } from './leftovers'
+export {
+  deriveSegments,
+  fitsPartialLevel,
+  segmentLength,
+  sheetSegments,
+  type SegmentSettings,
+  type SheetSegments,
+} from './segments'

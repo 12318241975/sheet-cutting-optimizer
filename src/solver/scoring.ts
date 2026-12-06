@@ -50,7 +50,7 @@
  *
  * `contributions` holds each term's points after scaling (they sum to total).
  */
-import { sheetStats } from '../cutTree'
+import { sheetSegments, sheetStats } from '../cutTree'
 import type { Layout, Piece, Rect, ScoreBreakdown, ScoreWeights, Settings, SheetStock } from '../types'
 
 /** Total penalty per unplaced piece. */
@@ -114,8 +114,6 @@ export function scoreDetails(
   let largestLeft = 0
   let totalLeft = 0
   let interiorLeft = 0
-  let stopCuts = 0
-  let plungeCuts = 0
 
   for (const sheet of layout.sheets) {
     const st = sheetStats(sheet, settings)
@@ -123,9 +121,6 @@ export function scoreDetails(
     sheetArea += st.sheetArea
     cutCount += st.cutCount
     placedCount += sheet.placements.length
-    const partial = countPartialCuts()
-    stopCuts += partial.stop
-    plungeCuts += partial.plunge
     const area = usable(sheet, settings)
     // With a tree the leftovers are disjoint panels; otherwise they are
     // overlapping maximal rects and need a disjoint decomposition.
@@ -143,6 +138,8 @@ export function scoreDetails(
       if (!touchesEdge(r, area)) interiorLeft += a
     }
   }
+
+  const { stop: stopCuts, plunge: plungeCuts } = countPartialCuts(layout, settings)
 
   const utilization = sheetArea > 0 ? placedArea / sheetArea : 0
   const sheetsUsed = layout.sheets.length
@@ -207,12 +204,19 @@ export function tieBreakScale(w: ScoreWeights): number {
 }
 
 /**
- * Stop and plunge cuts of a sheet. Always 0 for now: every layout is
- * guillotine. Hook for the partial-cuts step, which derives cut segments
- * from placements.
+ * Stop and plunge cuts of a layout, from the same segments the cutting
+ * sheets draw (`sheetSegments`): 0 for every guillotine sheet.
  */
-function countPartialCuts(): { stop: number; plunge: number } {
-  return { stop: 0, plunge: 0 }
+export function countPartialCuts(layout: Layout, settings: Settings): { stop: number; plunge: number } {
+  let stop = 0
+  let plunge = 0
+  for (const sheet of layout.sheets) {
+    if (sheet.placements.length === 0) continue
+    const s = sheetSegments(sheet, settings)
+    stop += s.stop
+    plunge += s.plunge
+  }
+  return { stop, plunge }
 }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))

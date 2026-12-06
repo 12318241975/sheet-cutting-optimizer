@@ -17,6 +17,7 @@
  *
  * Deterministic for a given seed and iteration count (mulberry32 RNG).
  */
+import { fitsPartialLevel } from '../cutTree'
 import type { AlgorithmId, Layout, Piece, Placement, Settings, SheetStock } from '../types'
 import {
   canRotate,
@@ -29,13 +30,17 @@ import {
 } from './common'
 import { withBlockGrouping } from './grouping'
 import { fillGuillotine } from './guillotine'
+import { fillMaxRects } from './maxrects'
 import { scoreLayout } from './scoring'
+import { fillSkyline } from './skyline'
 import { fillStrip } from './strip'
 
-/** Fill functions by algorithm. MaxRects / Skyline can be passed in `fills`. */
+/** Fill functions by algorithm. */
 export const DEFAULT_FILLS: Partial<Record<AlgorithmId, FillSheet>> = {
   strip: fillStrip,
   guillotine: fillGuillotine,
+  maxrects: fillMaxRects,
+  skyline: fillSkyline,
 }
 
 export interface ImproveOptions {
@@ -194,6 +199,8 @@ export function improveLayout(
     const next = mutate(current)
     const layout = evaluate(next)
     iterations++
+    // With partial cuts on, a re-pack may need more than the level allows: skip it.
+    if (settings.partialCuts !== 'off' && !fitsPartialLevel(layout, settings)) continue
     const total = layout.score!.total
     if (total >= currentTotal) {
       current = next

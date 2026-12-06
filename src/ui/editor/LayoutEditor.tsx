@@ -13,7 +13,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react'
-import { usableRect } from '../../cutTree'
+import { sheetSegments, usableRect } from '../../cutTree'
 import { pieceStyles } from '../../pieceStyle'
 import { layoutStats } from '../../solver/stats'
 import type { Layout, Piece, Rect, Settings, SheetStock } from '../../types'
@@ -165,6 +165,18 @@ export function LayoutEditor({
   const styles = useMemo(() => pieceStyles(pieces), [pieces])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const stats = useMemo(() => (layout ? layoutStats(layout, settings) : null), [layout, settings])
+  // Stop / plunge cuts from the same segments the score and the cutting sheets use.
+  const partial = useMemo(() => {
+    const out = { stop: 0, plunge: 0, shortStops: 0 }
+    for (const sheet of layout?.sheets ?? []) {
+      if (sheet.placements.length === 0) continue
+      const seg = sheetSegments(sheet, settings)
+      out.stop += seg.stop
+      out.plunge += seg.plunge
+      out.shortStops += seg.shortStops
+    }
+    return out
+  }, [layout, settings])
   const [boxMode, setBoxMode] = useState(false)
   // While Shift is held the canvas is in box-select mode (crosshair everywhere).
   const [shiftHeld, setShiftHeld] = useState(false)
@@ -651,6 +663,13 @@ export function LayoutEditor({
   // ---- Render -------------------------------------------------------------------
   const [addStockId, setAddStockId] = useState('')
   if (!ready || !layout || !stats) return null
+  const partialProblems: string[] = []
+  if (partial.shortStops > 0)
+    partialProblems.push(
+      `${partial.shortStops} stop cut${partial.shortStops > 1 ? 's are' : ' is'} shorter than the ${formatMm(settings.minStopCut)} mm minimum.`,
+    )
+  if (settings.partialCuts === 'stop' && partial.plunge > 0)
+    partialProblems.push('Plunge cuts are only allowed with partial cuts set to Any.')
 
   const st = store.getState()
   const unplacedGroups = new Map<string, string[]>()
@@ -769,6 +788,20 @@ export function LayoutEditor({
           <dt>Cuts</dt>
           <dd>{stats.cutCount}</dd>
         </div>
+        {settings.partialCuts !== 'off' && (
+          <>
+            <div>
+              <dt>Stop cuts</dt>
+              <dd className={partial.shortStops > 0 ? 'bad' : undefined}>{partial.stop}</dd>
+            </div>
+            <div>
+              <dt>Plunge cuts</dt>
+              <dd className={settings.partialCuts === 'stop' && partial.plunge > 0 ? 'bad' : undefined}>
+                {partial.plunge}
+              </dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Pieces placed</dt>
           <dd>
@@ -811,11 +844,10 @@ export function LayoutEditor({
             )}
           </div>
         ) : (
-          // TODO(partial cuts): count stop and plunge cuts per sheet and flag any
-          // stop cut shorter than settings.minStopCut once the segment cut list exists.
-          <p className="editor-banner info" role="status">
+          <p className={`editor-banner ${partialProblems.length > 0 ? 'warning' : 'info'}`} role="status">
             {nonGuillotine.length} sheet{nonGuillotine.length > 1 ? 's' : ''} need partial (stop or plunge)
-            cuts.
+            cuts: {partial.stop} stop, {partial.plunge} plunge.
+            {partialProblems.map((m) => ` ${m}`).join('')}
           </p>
         ))}
       <p className="editor-notice" role="status" aria-live="polite">

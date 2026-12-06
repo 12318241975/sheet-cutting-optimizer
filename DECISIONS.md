@@ -209,3 +209,24 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - "Copy offcut sizes" next to "Add usable offcuts to inventory" copies the same `WxHxQty` lines that "Add" appends (e.g. `600x400x2`), so they paste straight into the sheet inventory (falls back to a prompt to copy by hand).
 - The cutting-sheet footer no longer prints the "Print at 100 %" / kerf line; only the note on how cut positions are measured remains. The header's scale bar still lets the drawing be checked.
 - Holding Shift puts the editor in box-select mode: the cursor is a crosshair everywhere and a Shift-drag starting on a piece draws a selection box instead of moving the piece. Shift-click (no drag) on a piece still adds or removes it; Ctrl-click also toggles and still drags.
+
+## Thickness and partial-cut note (2026-12-06)
+
+- The "Sheet thickness" field is removed from Settings (it changed no results). `Settings.thickness` stays in the data model as null so older project files still load.
+- On a cutting sheet whose layout needs partial cuts, the note now reads "This sheet requires stop cuts."
+
+## Partial cuts
+
+- Cut segments of any sheet come from `sheetSegments` (`src/cutTree/segments.ts`): the cut tree's full cuts when the sheet has a tree or one can be rebuilt, else segments derived from the piece edges. Score, sheet stats, editor and cutting sheets all read it, so drawing and counts match.
+- Derived cut lines sit on the tree's kerf convention (left/top edge at `p - kerf`, right/bottom edge at `p + size`), so a shared edge of two pieces one kerf apart is one line; edges on the usable-area border need no cut.
+- Each line is extended through leftover material until its kerf band would enter a piece (it then ends on that piece's facing cut line) or reaches the border; collinear edges in one free run merge into one maximal segment.
+- Types are assigned in cutting order, greedily: an end is anchored on the border or on a cut already made (within one kerf). Full = both ends anchored, stop = one (drawn from the anchored end to where the blade stops), plunge = none. Full cuts are taken first; among stops, ones at least `minStopCut` long, then the one that anchors the most other cut ends, then the longest.
+- A cut that ends on an earlier stop cut counts as full (it runs edge to edge of the material it splits). On a circular saw its end may still overcut past that stop cut; the cutting-sheet stop-cut note covers finishing such corners by hand.
+- Because a cut may start from any earlier cut, plunge cuts practically never arise from piece edges (every line ends on the border or another cut line); Any therefore rarely differs from Stop cuts. The plunge type, styling and scoring stay in place.
+- Stop cuts shorter than `minStopCut` are not allowed at either partial level: such layouts are dropped from the portfolio (`fitsPartialLevel`), skipped by the improvement pass and lose to fitting layouts in Re-solve the rest. At Stop cuts, layouts needing plunge cuts are dropped too. In the editor they are flagged, not blocked.
+- `sheetStats.cutCount` for a sheet without a tree is now the number of derived segments (was a rough 2 per piece).
+- With partial cuts on, MaxRects and Skyline join the portfolio, the improvement pass and Re-solve the rest. The strip and guillotine runs stay identical to Off and pass the level filter, so the best utilization shown never drops as the level loosens (near-duplicates share their sheet assignment and so their utilization). The top-scored option's utilization may still differ by under the one-point tie-break band.
+- At Off nothing is filtered and the packers are unchanged.
+- Cutting sheets: without a tree, partial levels draw the derived cuts (full solid, stop dashed with a tick, plunge dotted) and mark every cut position plus where each stop or plunge cut starts and stops inside the sheet. At Off a sheet without a tree still draws no cuts and marks piece edges, with the "needs partial cuts" warning.
+- The partial-cut note is derived from the segments: "This sheet requires stop cuts.", "This sheet requires stop and plunge cuts." or "This sheet requires plunge cuts."; none when the sheet needs no partial cut.
+- Editor: with partial cuts on, the stats show Stop cuts and Plunge cuts (red when a stop cut is too short or plunges are not allowed), and the partial-cuts banner gives the counts and names the problem.

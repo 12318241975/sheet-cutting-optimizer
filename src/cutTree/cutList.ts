@@ -2,11 +2,8 @@
  * Cut list: turn a guillotine cut tree into ordered cut segments and the rows
  * of the export table.
  *
- * TODO(partial cuts): with partial cuts on, layouts have no cut tree. A later
- * step adds a builder that derives segments (type 'stop' / 'plunge') from the
- * placements by merging collinear piece edges. It should return the same
- * `CutSegment[]`, so the table rows and drawings work unchanged (split
- * `cutListRows` into a segment-based row builder at that point).
+ * Sheets without a cut tree (partial cuts) get their segments from
+ * `sheetSegments` in './segments', which returns the same `CutSegment[]`.
  */
 import type { CutDirection, CutNode, CutSegment, Len, Sheet } from '../types'
 

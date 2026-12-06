@@ -19,9 +19,12 @@ import type {
   SheetStock,
   SortMethod,
 } from '../types'
+import { fitsPartialLevel } from '../cutTree'
 import { guillotinePacker } from './guillotine'
 import { improveLayout } from './improve'
+import { maxRectsPacker } from './maxrects'
 import { scoreDetails, type ScoreContributions, type ScoreDetails } from './scoring'
+import { skylinePacker } from './skyline'
 import { layoutStats, type LayoutStats } from './stats'
 import { stripPacker } from './strip'
 
@@ -85,13 +88,24 @@ export interface Candidate {
 export type ProgressFn = (fraction: number, label: string) => void
 
 /**
- * Packers to run. With partial cuts on, MaxRects and Skyline join here once
- * they exist (`settings.partialCuts !== 'off'`); the guillotine packers
- * always run so options can be compared.
+ * Packers to run. With partial cuts on, MaxRects and Skyline join; the
+ * guillotine packers always run (with the same runs as at Off), so the
+ * options can be compared and loosening the level never loses a candidate.
  */
 export function defaultPackers(settings: Settings): Packer[] {
-  void settings.partialCuts
-  return [stripPacker, guillotinePacker]
+  return settings.partialCuts === 'off'
+    ? [stripPacker, guillotinePacker]
+    : [stripPacker, guillotinePacker, maxRectsPacker, skylinePacker]
+}
+
+/**
+ * May a layout be offered at the settings' partial-cuts level? At Off every
+ * candidate is kept as before (the guillotine packers always build a tree).
+ * With partial cuts on, layouts that need more than the level allows (plunge
+ * cuts at Stop, or stop cuts shorter than the minimum) are dropped.
+ */
+export function allowedAtLevel(layout: Layout, settings: Settings): boolean {
+  return settings.partialCuts === 'off' || fitsPartialLevel(layout, settings)
 }
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
@@ -342,7 +356,7 @@ function runAll(
       blockGrouping: r.blockGrouping,
     }
     const layout = r.packer.pack(pieces, stock, s)
-    out.push(toCandidate(layout, pieces, stock, settings))
+    if (allowedAtLevel(layout, settings)) out.push(toCandidate(layout, pieces, stock, settings))
     onProgress?.((i + 1) / runs.length, `${r.packer.id} · ${r.sort}${r.rotation ? '' : ' · no rotation'}`)
   })
   return { candidates: dedupe(out), runs: runs.length }

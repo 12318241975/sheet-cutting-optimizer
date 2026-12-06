@@ -28,7 +28,7 @@ describe('SettingsPanel', () => {
     setup()
     expect(screen.getByLabelText(/Kerf/)).toHaveValue('0')
     expect(screen.getByLabelText(/Edge trim/)).toHaveValue('0')
-    expect(screen.getByLabelText(/Sheet thickness/)).toHaveValue('')
+    expect(screen.queryByLabelText(/Sheet thickness/)).toBeNull()
     expect(screen.getByLabelText('Minimum offcut width')).toHaveValue('50')
     expect(screen.getByLabelText('Minimum offcut height')).toHaveValue('50')
     expect(screen.getByText(/mm \(fixed\)/)).toBeInTheDocument()
@@ -45,15 +45,8 @@ describe('SettingsPanel', () => {
   })
 
   it('shows units as mm', () => {
-    setup({ ...DEFAULT_SETTINGS, kerf: 45, thickness: 180 })
+    setup({ ...DEFAULT_SETTINGS, kerf: 45 })
     expect(screen.getByLabelText(/Kerf/)).toHaveValue('4.5')
-    expect(screen.getByLabelText(/Sheet thickness/)).toHaveValue('18')
-  })
-
-  it('thickness: empty means null', () => {
-    const { onChange } = setup({ ...DEFAULT_SETTINGS, thickness: 180 })
-    fireEvent.change(screen.getByLabelText(/Sheet thickness/), { target: { value: '' } })
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_SETTINGS, thickness: null })
   })
 
   it('ignores negative and non-numeric input without crashing', () => {

@@ -7,10 +7,13 @@
  * grafted into the tree, so the sheet stays guillotine-cuttable. Otherwise the
  * free space is split into disjoint rectangles and the sheet has no tree.
  *
- * Several fills × sorts are tried; the best-scoring layout wins.
+ * Several fills × sorts are tried; the best-scoring layout wins. With
+ * partial cuts on, the MaxRects and Skyline fills are tried too, and a
+ * layout that fits the partial-cuts level beats one that does not.
  */
-import { buildCutTree } from '../cutTree'
+import { buildCutTree, fitsPartialLevel } from '../cutTree'
 import type {
+  AlgorithmId,
   CutNode,
   Layout,
   Piece,
@@ -32,13 +35,23 @@ import {
 } from './common'
 import { withBlockGrouping } from './grouping'
 import { fillGuillotine } from './guillotine'
+import { fillMaxRects } from './maxrects'
 import { ALL_SORTS } from './portfolio'
 import { disjointFreeRects, scoreLayout } from './scoring'
+import { fillSkyline } from './skyline'
 import { fillStrip } from './strip'
 
-const FILLS: { name: 'guillotine' | 'strip'; fill: FillSheet }[] = [
+type NamedFill = { name: AlgorithmId; fill: FillSheet }
+
+const FILLS: NamedFill[] = [
   { name: 'guillotine', fill: fillGuillotine },
   { name: 'strip', fill: fillStrip },
+]
+
+/** Free-rectangle fills, tried only when partial cuts are allowed. */
+const PARTIAL_FILLS: NamedFill[] = [
+  { name: 'maxrects', fill: fillMaxRects },
+  { name: 'skyline', fill: fillSkyline },
 ]
 
 /** Empty leaves of a tree, largest first. */
@@ -185,8 +198,9 @@ export function resolveRest(
   settings: Settings,
 ): Layout {
   const sorts = settings.sort === 'all' ? ALL_SORTS : [settings.sort]
-  let best: { layout: Layout; total: number } | null = null
-  for (const { name, fill } of FILLS) {
+  const partial = settings.partialCuts !== 'off'
+  let best: { layout: Layout; total: number; fits: boolean } | null = null
+  for (const { name, fill } of partial ? [...FILLS, ...PARTIAL_FILLS] : FILLS) {
     for (const grouped of [false, true]) {
       if (grouped && !settings.blockGrouping) continue
       for (const sort of sorts) {
@@ -198,7 +212,10 @@ export function resolveRest(
           blockGrouping: grouped,
         }
         const score = scoreLayout(layout, pieces, s, { stock })
-        if (!best || score.total > best.total) best = { layout: { ...layout, score }, total: score.total }
+        // At Off nothing is filtered (as before); otherwise fitting the level comes first.
+        const fits = !partial || fitsPartialLevel(layout, s)
+        if (!best || (fits && !best.fits) || (fits === best.fits && score.total > best.total))
+          best = { layout: { ...layout, score }, total: score.total, fits }
       }
     }
   }

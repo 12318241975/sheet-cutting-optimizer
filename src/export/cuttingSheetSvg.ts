@@ -9,13 +9,24 @@
  * app's (dark) styles can't reach them; it runs in Node and in tests. The
  * PDF and PNG exporters render these.
  *
- * Partial cuts (later step): `segmentsForSheet` is the one place that derives
- * cut segments for a sheet without a cut tree. Drawing (`drawCut`) and the
- * table (`cutSection`) already switch on `CutSegment.type`: 'stop' is dashed
- * with a perpendicular tick where it stops, 'plunge' is dotted, and a Type /
- * Start / Stop column appears whenever a segment is not 'full'.
+ * Partial cuts: `segmentsForSheet` is the one place that derives cut
+ * segments for a sheet without a cut tree (`sheetSegments` from cutTree, the
+ * same segments the score counts). Drawing (`drawCut`) and the table
+ * (`cutSection`) switch on `CutSegment.type`: 'stop' is dashed with a
+ * perpendicular tick where it stops, 'plunge' is dotted, and a Type / Start /
+ * Stop column appears whenever a segment is not 'full'. The position marks
+ * include every derived cut, plus where each stop / plunge cut starts and
+ * stops (when that is inside the sheet).
  */
-import { buildCutList, cutListRows, isScrap, leftovers, usableOffcuts, usableRect } from '../cutTree'
+import {
+  buildCutList,
+  cutListRows,
+  isScrap,
+  leftovers,
+  sheetSegments,
+  usableOffcuts,
+  usableRect,
+} from '../cutTree'
 import { pieceStyles } from '../pieceStyle'
 import type { CutNode, CutSegment, Len, Piece, Settings, Sheet } from '../types'
 import { UNITS_PER_MM } from '../types'
@@ -92,12 +103,13 @@ const size = (w: Len, h: Len) => `${mm(w)} × ${mm(h)}`
 
 /**
  * Cut segments of a sheet in cutting order. With a cut tree: its full cuts.
- * EXTENSION POINT (partial cuts): without a tree, call the segment builder
- * from cutTree here once it exists; everything downstream already handles
- * 'stop' / 'plunge' segments.
+ * Without one: the derived full / stop / plunge segments when partial cuts
+ * are allowed, none when they are off (the sheet then carries a warning).
  */
-export function segmentsForSheet(sheet: Sheet): CutSegment[] {
-  return sheet.cutTree ? buildCutList(sheet.cutTree) : []
+export function segmentsForSheet(sheet: Sheet, settings: Settings): CutSegment[] {
+  if (sheet.cutTree) return buildCutList(sheet.cutTree)
+  if (settings.partialCuts === 'off') return []
+  return sheetSegments(sheet, settings).segments
 }
 
 /** One cut as shown on the cutting sheet. */
@@ -121,7 +133,7 @@ const hasPiece = (c: CutNode): boolean =>
 export function sheetCuts(sheet: Sheet, pieces: Piece[], settings: Settings): SheetCut[] {
   const styles = pieceStyles(pieces)
   if (!sheet.cutTree) {
-    return segmentsForSheet(sheet).map((segment) => ({
+    return segmentsForSheet(sheet, settings).map((segment) => ({
       segment,
       distanceFromEdge: segment.dir === 'v' ? segment.x1 : segment.y1,
       fromPanelEdge: null,
@@ -229,15 +241,27 @@ function cutSection(sheet: Sheet, cuts: SheetCut[], settings: Settings): Section
     title: 'Cut list',
     columns,
     rows,
-    emptyText: sheet.cutTree ? 'No cuts needed.' : `${noTreeNote(settings)} Cut along the piece edges shown.`,
+    emptyText: emptyCutsText(sheet, settings),
   }
 }
 
-/** Why a sheet without a cut tree has no cut order. */
-function noTreeNote(settings: Settings): string {
-  return settings.partialCuts === 'off'
-    ? "This sheet can't be cut with straight full-length cuts: it needs partial cuts (turn them on in Settings, or edit the layout)."
-    : 'No guillotine cut order (partial cuts).'
+function emptyCutsText(sheet: Sheet, settings: Settings): string {
+  const note = sheet.cutTree ? null : noTreeNote(sheet, settings)
+  return note ? `${note} Cut along the piece edges shown.` : 'No cuts needed.'
+}
+
+/**
+ * Note for a sheet without a cut tree: with partial cuts off, that it needs
+ * them; otherwise which partial cuts it needs, from its derived segments
+ * (null when it needs none).
+ */
+function noTreeNote(sheet: Sheet, settings: Settings): string | null {
+  if (settings.partialCuts === 'off')
+    return "This sheet can't be cut with straight full-length cuts: it needs partial cuts (turn them on in Settings, or edit the layout)."
+  const { stop, plunge } = sheetSegments(sheet, settings)
+  if (plunge > 0)
+    return stop > 0 ? 'This sheet requires stop and plunge cuts.' : 'This sheet requires plunge cuts.'
+  return stop > 0 ? 'This sheet requires stop cuts.' : null
 }
 
 function offcutSection(sheet: Sheet, settings: Settings): Section {
@@ -450,7 +474,8 @@ function dimInput(sheet: Sheet, cuts: SheetCut[], settings: Settings): DimInput 
     return [...m].map(([v, level]) => ({ v, level })).sort((a, b) => a.v - b.v)
   }
   let note: string | null = null
-  if (sheet.cutTree) {
+  if (sheet.cutTree || cuts.length > 0) {
+    const u = usableRect(sheet, settings)
     for (const c of cuts) {
       const s = c.segment
       const side =
@@ -458,7 +483,17 @@ function dimInput(sheet: Sheet, cuts: SheetCut[], settings: Settings): DimInput 
           ? nearSide(s.y1, s.y2, sheet.h, 'top', 'bottom')
           : nearSide(s.x1, s.x2, sheet.w, 'left', 'right')
       entries[side].push([c.distanceFromEdge, s.level])
+      if (s.type === 'full') continue
+      // Where a stop / plunge cut starts and stops, measured from the top (V) or left (H) edge.
+      if (s.dir === 'v') {
+        const lr = nearSide(s.x1, s.x1, sheet.w, 'left', 'right')
+        for (const v of [s.y1, s.y2]) if (v > u.y && v < u.y + u.h) entries[lr].push([v, s.level + 1])
+      } else {
+        const tb = nearSide(s.y1, s.y1, sheet.h, 'top', 'bottom')
+        for (const v of [s.x1, s.x2]) if (v > u.x && v < u.x + u.w) entries[tb].push([v, s.level + 1])
+      }
     }
+    if (!sheet.cutTree && sheet.placements.length > 0) note = noTreeNote(sheet, settings)
   } else {
     // Without a cut tree: the piece edges, on the side nearer the piece (and a note, unless the sheet is empty).
     for (const p of sheet.placements) {
@@ -467,7 +502,8 @@ function dimInput(sheet: Sheet, cuts: SheetCut[], settings: Settings): DimInput 
       for (const v of [p.x, p.x + p.w]) if (v > 0 && v < sheet.w) entries[tb].push([v, 1])
       for (const v of [p.y, p.y + p.h]) if (v > 0 && v < sheet.h) entries[lr].push([v, 1])
     }
-    if (sheet.placements.length > 0) note = `${noTreeNote(settings)} Dimensions show piece edges.`
+    const why = sheet.placements.length > 0 ? noTreeNote(sheet, settings) : null
+    if (why) note = `${why} Dimensions show piece edges.`
   }
   return {
     top: collect(entries.top),

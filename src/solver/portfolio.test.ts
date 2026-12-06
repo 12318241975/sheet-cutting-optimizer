@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { allJobs, benchmark, piece, randomJob, randomJobs, sheet } from '../../tests/fixtures/jobs'
 import { validateLayout } from '../../tests/validator'
+import { fitsPartialLevel } from '../cutTree'
 import { DEFAULT_SETTINGS, type Layout, type Piece, type Settings } from '../types'
 import { mmToLen } from '../units'
 import {
@@ -79,6 +80,33 @@ describe('planRuns', () => {
     const runs = planRuns([piece('a', 100, 200, 1), piece('b', 300, 200, 1)], settings, [stripPacker])
     expect(runs.every((r) => !r.blockGrouping)).toBe(true)
     expect(runs.length).toBe(7 * 2)
+  })
+})
+
+describe('partial cuts levels on the benchmark', () => {
+  it('utilization never drops as the level loosens (Off → Stop cuts → Any)', () => {
+    let prev: { unplaced: number; best: number } | null = null
+    for (const level of ['off', 'stop', 'any'] as const) {
+      const settings: Settings = { ...benchmark.settings, partialCuts: level }
+      const res = runPortfolio(benchmark.pieces, benchmark.stock, settings)
+      expect(res.options.length).toBeGreaterThan(0)
+      for (const o of res.options) {
+        expect(validateLayout(o.layout, benchmark.pieces, benchmark.stock, settings)).toEqual([])
+        // No option needs more than the level allows.
+        expect(fitsPartialLevel(o.layout, settings)).toBe(true)
+      }
+      // The best guillotine option is shown whenever another option needs partial cuts.
+      const guillotine = (l: Layout) => fitsPartialLevel(l, { ...settings, partialCuts: 'off' })
+      if (res.options.some((o) => !guillotine(o.layout)))
+        expect(res.options.some((o) => guillotine(o.layout))).toBe(true)
+      const unplaced = res.options[0].layout.unplaced.length
+      const best = Math.max(...res.options.map((o) => o.stats.utilization))
+      if (prev) {
+        expect(unplaced).toBeLessThanOrEqual(prev.unplaced)
+        if (unplaced === prev.unplaced) expect(best).toBeGreaterThanOrEqual(prev.best - 1e-12)
+      }
+      prev = { unplaced, best }
+    }
   })
 })
 
