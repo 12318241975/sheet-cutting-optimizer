@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "bench": "vitest run --config bench/vitest.config.ts"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

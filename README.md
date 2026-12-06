@@ -25,6 +25,7 @@ npm run test:watch # Vitest, watch mode
 npm run lint       # ESLint
 npm run format     # Prettier (format:check in CI)
 npm run build      # type-check + production build into dist/
+npm run bench      # packer benchmark table → bench/results/packers.md
 ```
 
 ## Deploy
