@@ -28,3 +28,17 @@ Choices made where the brief is silent or left a question open. Newest at the bo
 - **Sort tie-breaks.** Ties fall back to input order, then instance number, so instances of one piece stay together.
 - **Validator** (`tests/validator.ts`) also checks inventory limits, rotation permission, integer coordinates, and that the cut tree partitions the usable area with leaves matching placements.
 - **Random jobs** use seeds 1000–1019 (mulberry32): 2–8 sizes, kerf 0–4.5 mm, trim 0–10 mm, mixed stock, some pieces non-rotatable, some oversize pieces.
+
+## Milestone 1: parser and inputs
+
+- **Spreadsheet paste.** A line with a tab is tab-separated columns. Otherwise, if the text before the first comma contains `x`/`X`/`×`/`*`, it is a size and the rest is the label. Otherwise, a line with commas is CSV columns. Column order: length, width, quantity, label (extra columns join into the label).
+- **Header rows.** The first non-blank line is skipped (grey note) if it has letters and no digits, e.g. `Length\tWidth\tQty`. Such a line further down is an error.
+- **Errors.** `1000x2000*` / `600x400x` (trailing separator) are errors; `600 400 4` (spaces only) is an error; `600x400x4 side panel` → "put a comma before the label"; a label on a sheet line is an error; `*` quantity on a piece is an error. Each line reports its first error only.
+- **Limits.** Sizes 0.1 mm – 10 000 mm; quantity 1 – 10 000. No decimal comma (`600,5` is two columns).
+- **Oversize check** subtracts edge trim and only counts the rotated fit if the piece may rotate.
+- **Per-piece rotation override.** A "Rotate" checkbox per row in the parsed-pieces table, keyed by `size|label`, so it survives edits to other lines. Old keys are not pruned.
+- **Enter key.** Plain Enter in a textarea inserts a newline and does not bubble; Enter in setting fields is blocked; there is no `<form>`. Ctrl/Cmd+Enter bubbles (reserved for a Solve shortcut).
+- **Settings ranges.** Kerf 0–100 mm, trim 0–1000 mm, thickness empty = none. Invalid input marks the field red and reverts when the user leaves it.
+- **Advanced panel** also holds "Block grouping pass" and "Improvement time (ms)", which exist in `Settings` but not in the brief's table.
+- **Persistence.** Inputs, settings and rotation overrides persist in localStorage (`sco-inputs`); new settings fields fall back to defaults.
+- **Colours and letters** belong to a piece size (orientation-independent): two lines with the same size share a colour and a letter.

@@ -1,0 +1,53 @@
+/**
+ * App state (Zustand). Inputs and settings persist to localStorage so the last
+ * session comes back on reload.
+ */
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { DEFAULT_SETTINGS, type Settings } from '../types'
+
+export const EXAMPLE_PIECES = '600x400x4, side panel\n300x300x10\n150x75x24, spacer'
+export const EXAMPLE_STOCK = '1220x2440x3\n1000x2000x*'
+
+export interface InputsState {
+  piecesText: string
+  stockText: string
+  settings: Settings
+  rotationOverrides: Record<string, boolean>
+  setPiecesText(t: string): void
+  setStockText(t: string): void
+  setSettings(s: Settings): void
+  setRotationOverrides(o: Record<string, boolean>): void
+}
+
+export const useInputs = create<InputsState>()(
+  persist(
+    (set) => ({
+      piecesText: EXAMPLE_PIECES,
+      stockText: EXAMPLE_STOCK,
+      settings: DEFAULT_SETTINGS,
+      rotationOverrides: {},
+      setPiecesText: (piecesText) => set({ piecesText }),
+      setStockText: (stockText) => set({ stockText }),
+      setSettings: (settings) => set({ settings }),
+      setRotationOverrides: (rotationOverrides) => set({ rotationOverrides }),
+    }),
+    {
+      name: 'sco-inputs',
+      version: 1,
+      // New settings fields added later fall back to defaults.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<InputsState>
+        return {
+          ...current,
+          ...p,
+          settings: {
+            ...DEFAULT_SETTINGS,
+            ...p.settings,
+            weights: { ...DEFAULT_SETTINGS.weights, ...p.settings?.weights },
+          },
+        }
+      },
+    },
+  ),
+)
